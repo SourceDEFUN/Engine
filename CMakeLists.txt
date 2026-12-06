@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.0)
 project(source_engine)
-set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 ## CONFIG
@@ -54,7 +54,7 @@ if(ARCHITECTURE STREQUAL 64bit)
     add_compile_definitions(PLATFORM_64BITS=1)
 endif()
 
-add_compile_definitions(UseGUI_RmlUI) # TODO: make it changable in future!
+add_compile_definitions(UseGUI_VGUI2) # TODO: make it changable in future!
 
 # platform whitelist
 if(LINUX)
