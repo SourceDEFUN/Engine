@@ -40,16 +40,8 @@ $Configuration
 		// pc publishes the import library directly
 		$ImportLibrary					"$LIBPUBLIC\$(TargetName).lib"				[$WINDOWS]
 
-		// 360 publishes the import library via a post build step
-		$ImportLibrary					"$(TargetDir)\$(TargetName).lib"		[$X360]	
-
 		$ImportLibrary					"$LIBPUBLIC\$_IMPLIB_PREFIX$OUTBINNAME$_IMPLIB_EXT"	[$POSIX]
 
-
-
-		// 360 will auto generate a def file for this import library
-		$ModuleDefinitionFile			" "										[$X360]
-		$AdditionalOptions				"$BASE /AUTODEF:xbox\xbox.def"			[$X360]
 		$SystemLibraries                 "rt" [$LINUXALL]
 	}
 
@@ -57,20 +49,6 @@ $Configuration
 	{
 		//$CommandLine	"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $LIBPUBLIC\$(TargetName).lib $SRCDIR" "\n" \
 		//				"$BASE"
-	}
-	
-	$PreLinkEvent [$X360]
-	{
-		// Run a pre-link event to clean the .def file from the last link
-		$CommandLine					"if exist xbox\xbox.def del xbox\xbox.def" "\n" \
-										"$BASE"
-	}
-
-	$PostBuildEvent [$X360]
-	{
-		// Publish the import lib
-		$CommandLine					"if exist $(TargetDir)$(TargetName).lib copy $(TargetDir)$(TargetName).lib $SRCDIR\lib\public\$(TargetName).lib" "\n" \
-										"$BASE"
 	}
 
 	// tier0/vstdlib traditionally used "lib" prefix though nobody else seems to.
@@ -228,22 +206,6 @@ $Project "tier0"
 		$File	"DESKey\ALGO32.LIB"
 		$File	"DESKey\DK2WIN32.H"
 		$File	"DESKey\DK2WIN32.LIB"
-	}
-
-	$Folder "Xbox" [$X360]
-	{
-		$folder "Source Files"
-		{
- 			$File	"xbox\xbox_console.cpp"
-			$File	"xbox\xbox_system.cpp"
-			$File	"xbox\xbox_win32stubs.cpp"
-		}
-		$folder "Header Files"
-		{
-			$File	"$SRCDIR\common\xbox\xbox_console.h"
-			$File	"$SRCDIR\common\xbox\xbox_core.h"
-			$File	"$SRCDIR\common\xbox\xbox_win32stubs.h"
-		}
 	}
 	
 	$Folder "Manifest Files" [$WINDOWS]

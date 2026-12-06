@@ -152,11 +152,6 @@ $Project "datamodel"
 	"datamodel\datamodel.vpc" [$WIN32]
 }
 
-$Project "dbmon"
-{
-	"devtools\dbmon\dbmon.vpc" [$WIN32]
-}
-
 $Project "dedicated"
 {
 	"dedicated\dedicated.vpc" [$WIN32||$POSIX]
@@ -242,11 +237,6 @@ $Project "engine"
 $Project "entcount"
 {
 	"utils\entcount\entcount.vpc" [$WIN32]
-}
-
-$Project "ep2_deathmap"
-{
-	"devtools\ep2_deathmap\ep2_deathmap.vpc" [$WIN32]
 }
 
 $Project "fgdlib"
@@ -347,11 +337,6 @@ $Project "genrandomvectors"
 $Project "getbugs"
 {
 	"utils\getbugs\getbugs.vpc" [$WIN32]
-}
-
-$Project "getmirror"
-{
-	"devtools\getmirror\getmirror.vpc" [$WIN32]
 }
 
 $Project "glview"
@@ -527,11 +512,6 @@ $Project "launcher"
 $Project "launcher_main"
 {
 	"launcher_main\launcher_main.vpc" [$WINDOWS||$X360||$POSIX]
-}
-
-$Project "LicenseViewed"
-{
-	"devtools\WiseInstallerHelpers\LicenseViewed.vpc" [$WIN32]
 }
 
 $Project "localization_check"
@@ -740,11 +720,6 @@ $Project "printbones"
 	"utils\printbones\printbones.vpc" [$WIN32]
 }
 
-$Project "processgamestats"
-{
-	"devtools\processgamestats\processgamestats.vpc" [$WIN32]
-}
-
 $Project "psdinfo"
 {
 	"utils\psdinfo\psdinfo.vpc" [$WIN32]
@@ -935,11 +910,6 @@ $Project "smp"
 	"utils\smp\smp.vpc" [$WIN32]
 }
 
-$Project "smtpmail"
-{
-	"devtools\smtpmail\smtpmail.vpc" [$WIN32]
-}
-
 $Project "socket_tests"
 {
 	"utils\socket_tests\socket_tests.vpc" [$WIN32]
@@ -1060,29 +1030,9 @@ $Project "SymbolStoreUpdate"
 	"utils\SymbolStoreUpdate\SymbolStoreUpdate.vpc" [$WIN32]
 }
 
-$Project "syncfrommirror"
-{
-	"devtools\syncfrommirror\syncfrommirror.vpc" [$WIN32]
-}
-
-$Project "tagbuild"
-{
-	"devtools\tagbuild\tagbuild.vpc" [$WIN32]
-}
-
 $Project "tagxzppreload"
 {
 	"utils\xbox\tagxzppreload\tagxzppreload.vpc" [$WIN32]
-}
-
-//$Project "test"
-//{
-//	"shell\uninstall\uninstalltester\test.vpc" [$WIN32]
-//}
-
-$Project "test_binaries"
-{
-	"devtools\test_binaries\test_binaries.vpc" [$WIN32]
 }
 
 $Project "testprocess"
@@ -1193,11 +1143,6 @@ $Project "unittest"
 $Project "unusedcontent"
 {
 	"utils\unusedcontent\unusedcontent.vpc" [$WIN32]
-}
-
-$Project "UpdateProgress"
-{
-	"devtools\WiseInstallerHelpers\UpdateProgress\UpdateProgress.vpc" [$WIN32]
 }
 
 $Project "valvelib"

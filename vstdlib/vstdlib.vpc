@@ -34,14 +34,6 @@ $Configuration
 		// pc publishes the import library directly
 		$ImportLibrary				"$LIBPUBLIC\$(TargetName).lib"	[$WINDOWS]
 
-		// 360 publishes the import library via a post build step
-		$ImportLibrary				"$(TargetDir)\$(TargetName).lib"		[$X360]	
-
-
-		// 360 will auto generate a def file for this import library
-		$ModuleDefinitionFile		" "										[$X360]
-		$AdditionalOptions			"$BASE /AUTODEF:xbox\xbox.def"			[$X360]
-
 		// Suppress this warning using the undocumented /ignore linker switch
 		// tier1.lib(KeyValues.obj) : warning LNK4217: locally defined symbol _KeyValuesSystem imported in function "public: static int __cdecl KeyValues::GetSymbolForStringClassic(char const *,bool)" (?GetSymbolForStringClassic@KeyValues@@SAHPBD_N@Z)
 		$AdditionalOptions			"$BASE /ignore:4217" [$WINDOWS]
@@ -58,21 +50,6 @@ $Configuration
 	{	
 		//$CommandLine	"call $SRCDIR\vpc_scripts\valve_p4_edit.cmd $LIBPUBLIC\$(TargetName).lib $SRCDIR" "\n" \
 		//				"$BASE"
-	}
-	
-	$PreLinkEvent [$X360]
-	{
-		// Run a pre-link event to clean the .def file from the last link
-		$CommandLine				"if exist xbox\xbox.def del xbox\xbox.def" "\n" \
-									"$BASE"
-	}
-
-	$PostBuildEvent [$X360]
-	{
-		// Run a post build event to validate the .def file was correctly generated
-		$CommandLine				"perl $SRCDIR\devtools\bin\make360def.pl -checkauto xbox\xbox.def" "\n" \
-									"if exist $(TargetDir)$(TargetName).lib copy $(TargetDir)$(TargetName).lib $SRCDIR\lib\public\$(TargetName).lib" "\n" \
-									"$BASE"
 	}
 	
 	$General [$POSIX]

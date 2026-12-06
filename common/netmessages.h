@@ -12,7 +12,7 @@
 #pragma warning(disable : 4100)	// unreferenced formal parameter
 #endif
 
-#include <inetmessage.h>
+#include "inetmessage.h"
 #include <checksum_crc.h>
 #include <checksum_md5.h>
 #include <const.h>

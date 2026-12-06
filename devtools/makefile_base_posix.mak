@@ -37,9 +37,6 @@ OS := $($(SHELL) $(TOOL_PATH)uname)
 HOSTNAME := $($(SHELL) $(TOOL_PATH)hostname)
 CFG := debug
 
--include $(SRCROOT)/devtools/steam_def.mak
--include $(SRCROOT)/devtools/sourcesdk_def.mak
-
 # To build with clang, set the following in your environment:
 #   CC = clang
 #   CXX = clang++

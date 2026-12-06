@@ -192,12 +192,6 @@ $Project "stdshader_dx9"
 		}
 	}
 
-	$Folder "Xbox"	[$X360]
-	{
-		-$File	"xbox\xbox.def"
-		$File	"xbox\xbox_dx9.def"
-	}
-
 	$Folder	"Header Files"
 	{
 		$File	"BaseVSShader.h"
