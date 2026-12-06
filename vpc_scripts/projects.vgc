@@ -88,11 +88,6 @@ $Project "captioncompiler"
 	"utils\captioncompiler\captioncompiler.vpc" [$WIN32]
 }
 
-$Project "cardstats"
-{
-	"utils\videocardstats\cardstats.vpc" [$WIN32]
-}
-
 $Project "choreoobjects"
 {
 	"choreoobjects\choreoobjects.vpc"
@@ -378,23 +373,6 @@ $Project "hk_math"
 {
 	"ivp\havana\havok\hk_math\hk_math.vpc" [$WINDOWS||$X360||$POSIX]
 }
-
-// FIXME why doesn't source2 define this?
-$Project "panoramamessages"
-{
-	"panorama/panoramamessages.vpc" [$SOURCE_PANORAMA_FIXME]
-}
-
-$Project "panorama"
-{
-	"panorama/panorama.vpc" [$SOURCE_PANORAMA_FIXME]
-}
-
-$Project "panorama_client"
-{
-	"panorama/panorama_client.vpc" [$SOURCE_PANORAMA_FIXME]
-}
-
 $Project "particles"
 {
 	"particles\particles.vpc"
@@ -755,11 +733,6 @@ $Project "replay_common"
 	"replay\common\replay_common.vpc" [$WINDOWS||$POSIX]
 }
 
-$Project "res2c"
-{
-	"utils\tfstats\res2c\res2c.vpc" [$WIN32]
-}
-
 $Project "rpt"
 {
 	"utils\rpt\rpt.vpc" [$WIN32]
@@ -768,11 +741,6 @@ $Project "rpt"
 $Project "rt_test"
 {
 	"unittests\rt_test\rt_test.vpc" [$WIN32]
-}
-
-$Project "runme"
-{
-	"utils\runme\runme.vpc" [$WIN32]
 }
 
 $Project "sampletool"
@@ -1055,11 +1023,6 @@ $Project "texturesynth"
 	"utils\Texturesynth\texturesynth.vpc" [$WIN32]
 }
 
-$Project "tfstats"
-{
-	"utils\tfstats\tfstats.vpc" [$WIN32]
-}
-
 $Project "tgadiff"
 {
 	"utils\tgadiff\tgadiff.vpc" [$WIN32]
@@ -1240,24 +1203,9 @@ $Project "vgui_surfacelib"
 	"vgui2\vgui_surfacelib\vgui_surfacelib.vpc" [$WINDOWS||$X360||$POSIX]
 }
 
-$Project "vice"
-{
-	"utils\vice\vice.vpc" [$WIN32]
-}
-
-$Project "vkeyedit"
-{
-	"utils\vkeyedit\vkeyedit.vpc" [$WIN32]
-}
-
 $Project "vlocalize"
 {
 	"vgui2\vlocalize\vlocalize.vpc" [$WIN32]
-}
-
-$Project "vmf_tweak"
-{
-	"utils\vmf_tweak\vmf_tweak.vpc" [$WIN32]
 }
 
 $Project "vmpi"
@@ -1315,27 +1263,6 @@ $Project "vmtedit"
 	"utils\vmtedit\vmtedit.vpc" [$WIN32]
 }
 
-$Project "voice_tweak"
-{
-	"utils\voice_tweak\voice_tweak.vpc" [$WIN32]
-}
-
-$Project "vp4"
-{
-	"utils\vp4\vp4.vpc" [$WIN32]
-}
-
-$Project "vp4mutex"
-{
-	"utils\vp4mutex\vp4mutex.vpc" [$WIN32]
-}
-
-$Project "vpccrccheck"
-{
-	"utils/vpccrccheck/vpccrccheck.vpc"   [$WIN32]
-}
-
-
 $Project "vphysics"
 {
 	"vphysics\vphysics.vpc"  [$WINDOWS||$X360||$POSIX]
@@ -1371,11 +1298,6 @@ $Project "vstdlib"
 	"vstdlib\vstdlib.vpc"		[$WINDOWS || $X360||$POSIX]
 }
 
-$Project "vtaexp"
-{
-	"utils\vtaexp\vtaexp.vpc" [$WIN32]
-}
-
 $Project "vtex_dll"
 {
 	"utils\vtex\vtex_dll.vpc" [ $WINDOWS || $POSIX ]
@@ -1396,16 +1318,6 @@ $Project "vtf2tga"
 	"utils\vtf2tga\vtf2tga.vpc" [$WIN32||$POSIX]
 }
 
-$Project "vtfdiff"
-{
-	"utils\vtfdiff\vtfdiff.vpc" [$WIN32]
-}
-
-$Project "vtfscrew"
-{
-	"utils\vtfscrew\vtfscrew.vpc" [$WIN32]
-}
-
 $Project "vvis_dll"
 {
 	"utils\vvis\vvis_dll.vpc" [$WIN32]
@@ -1414,11 +1326,6 @@ $Project "vvis_dll"
 $Project "vvis_launcher"
 {
 	"utils\vvis_launcher\vvis_launcher.vpc" [$WIN32]
-}
-
-$Project "vweightexp"
-{
-	"utils\vweightexp\vweightexp.vpc" [$WIN32]
 }
 
 $Project "vxbdm"
@@ -1449,14 +1356,4 @@ $Project "xbspinfo"
 $Project "xcompress"
 {
 	"utils\xbox\xcompress\xcompress.vpc" [$WIN32]
-}
-
-$Project "xwad"
-{
-	"utils\xwad\xwad.vpc" [$WIN32]
-}
-
-$Project "ZipAlign"
-{
-	"utils\zipalign\ZipAlign.vpc" [$WIN32]
 }
