@@ -13,11 +13,6 @@ $Project "actbusy"
 	"tools\actbusy\actbusy.vpc" [$WIN32]
 }
 
-$Project "AdminServer"
-{
-	"Tracker\AdminServer\AdminServer.vpc" [$WIN32]
-}
-
 $Project "AppInstaller"
 {
 	"utils\xbox\AppInstaller\AppInstaller.vpc" 	[$X360]
@@ -41,11 +36,6 @@ $Project "avitest"
 $Project "bitmap"
 {
 	"bitmap\bitmap.vpc" [$WINDOWS||$X360||$POSIX]
-}
-
-$Project "Browser"
-{
-	"Tracker\Browser\Browser.vpc" [$WIN32]
 }
 
 $Project "bsppack"
@@ -778,11 +768,6 @@ $Project "ServerBrowser"
 	"serverbrowser\ServerBrowser.vpc" [$WINDOWS||$X360||$POSIX]
 }
 
-$Project "ServerMonitor"
-{
-	"Tracker\ServerMonitor\ServerMonitor.vpc" [$WIN32]
-}
-
 $Project "serverplugin_empty"
 {
 	"utils\serverplugin_sample\serverplugin_empty.vpc" [$WIN32||$POSIX]
@@ -921,11 +906,6 @@ $Project "vaudio_celt"
 $Project "splitskybox"
 {
 	"utils\splitskybox\splitskybox.vpc" [$WIN32]
-}
-
-$Project "sqldb_mysql"
-{
-	"Tracker\sqldb_mysql\sqldb_mysql.vpc" [$WIN32]
 }
 
 $Project "sqlwrapper"
