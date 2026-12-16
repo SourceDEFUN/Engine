@@ -20,7 +20,7 @@ add_library(dedicated SHARED
 )
 
 if(WIN32)
-    target_sources(dedicated PUBLIC
+    target_sources(dedicated PRIVATE
             sys_windows.cpp
             vgui/CreateMultiplayerGameServerPage.cpp
             vgui/MainPanel.cpp
@@ -29,20 +29,20 @@ if(WIN32)
             console/TextConsoleWin32.cpp
     )
     add_dependencies(dedicated vgui_controls)
-    target_link_libraries(dedicated PUBLIC vgui_controls)
+    target_link_libraries(dedicated PRIVATE vgui_controls)
 else()
-    target_sources(dedicated PUBLIC
+    target_sources(dedicated PRIVATE
             sys_linux.cpp
             console/TextConsoleUnix.cpp
             ../filesystem/linux_support.cpp
     )
 endif()
 
-target_compile_definitions(dedicated PUBLIC LAUNCHERONLY=1 SUPPORT_PACKED_STORE=1 DEDICATED=1)
+target_compile_definitions(dedicated PRIVATE LAUNCHERONLY=1 SUPPORT_PACKED_STORE=1 DEDICATED=1)
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-target_include_directories(appframework PUBLIC SDL3::SDL3)
+target_include_directories(appframework PRIVATE SDL3::SDL3)
 
 add_dependencies(dedicated tier0 tier1 tier2 tier3 vstdlib steam_api appframework mathlib)
-target_link_libraries(dedicated PUBLIC tier0 tier1 tier2 tier3 vstdlib steam_api appframework mathlib edit)
+target_link_libraries(dedicated PRIVATE tier0 tier1 tier2 tier3 vstdlib steam_api appframework mathlib edit)
 
 install(TARGETS dedicated DESTINATION bin)

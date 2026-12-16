@@ -2,21 +2,21 @@ cmake_minimum_required(VERSION 4.0)
 project(server)
 add_library(server SHARED)
 
-target_include_directories(server PUBLIC ../shared ../../utils/common ../shared/econ NextBot ../../common ../../public ../../public/tier0 ../../public/tier1
+target_include_directories(server PRIVATE ../shared ../../utils/common ../shared/econ NextBot ../../common ../../public ../../public/tier0 ../../public/tier1
                                         .)
 
 # DISABLE_STEAM doesn't work, NO_STEAM is actually checked
-target_compile_definitions(server PUBLIC DISABLE_STEAM=1 NO_STEAM GAME_DLL VECTOR _snprintf=use_Q_snprintf_instead) # strncpy=use_Q_strncpy_instead
+target_compile_definitions(server PRIVATE DISABLE_STEAM=1 NO_STEAM GAME_DLL VECTOR _snprintf=use_Q_snprintf_instead) # strncpy=use_Q_strncpy_instead
 
 add_dependencies     (server        choreoobjects dmxloader mathlib particles tier0 tier1 tier2 tier3 vstdlib steam_api)
-target_link_libraries(server PUBLIC choreoobjects dmxloader mathlib particles tier0 tier1 tier2 tier3 vstdlib steam_api)
+target_link_libraries(server PRIVATE choreoobjects dmxloader mathlib particles tier0 tier1 tier2 tier3 vstdlib steam_api)
 
 if(WIN32)
-    target_compile_definitions(server PUBLIC fopen=dont_use_fopen)
-    target_sources(server PUBLIC ../../public/haptics/haptic_utils.cpp)
+    target_compile_definitions(server PRIVATE fopen=dont_use_fopen)
+    target_sources(server PRIVATE ../../public/haptics/haptic_utils.cpp)
 endif()
 
-target_sources(server PUBLIC
+target_sources(server PRIVATE
         # the acheivements api is causing issues with the steam api stub
          ../shared/achievementmgr.cpp
         ../shared/achievement_saverestore.cpp

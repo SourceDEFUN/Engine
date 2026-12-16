@@ -6,14 +6,14 @@ add_library(video_services SHARED
 )
 
 add_dependencies(video_services tier0 tier1 tier2 tier3 vstdlib)
-target_link_libraries(video_services PUBLIC tier0 tier1 tier2 tier3 vstdlib)
+target_link_libraries(video_services PRIVATE tier0 tier1 tier2 tier3 vstdlib)
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-target_include_directories(video_services PUBLIC SDL3::SDL3)
+target_include_directories(video_services PRIVATE SDL3::SDL3)
 
 if(APPLE)
-    target_link_libraries(video_services PUBLIC COREGRAPHICS)
+    target_link_libraries(video_services PRIVATE COREGRAPHICS)
 elseif(WIN32)
-    target_link_libraries(video_services PUBLIC user32)
+    target_link_libraries(video_services PRIVATE user32)
 endif()
 
 install(TARGETS video_services DESTINATION bin)

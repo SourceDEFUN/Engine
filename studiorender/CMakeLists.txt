@@ -15,9 +15,9 @@ add_library(studiorender SHARED
 		../public/tier0/memoverride.cpp
 )
 
-target_compile_definitions(studiorender PUBLIC STUDIORENDER_EXPORTS)
+target_compile_definitions(studiorender PRIVATE STUDIORENDER_EXPORTS)
 
 add_dependencies(studiorender tier0 tier1 tier2 tier3 vstdlib mathlib bitmap)
-target_link_libraries(studiorender PUBLIC tier0 tier1 tier2 tier3 vstdlib mathlib bitmap)
+target_link_libraries(studiorender PRIVATE tier0 tier1 tier2 tier3 vstdlib mathlib bitmap)
 
 install(TARGETS studiorender DESTINATION bin)

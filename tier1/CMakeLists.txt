@@ -44,14 +44,14 @@ add_library(tier1 STATIC
 		utlsymbol.cpp
 )
 
-target_compile_definitions(tier1 PUBLIC TIER1_STATIC_LIB=1)
+target_compile_definitions(tier1 PRIVATE TIER1_STATIC_LIB=1)
 
 if(WIN32)
-    target_sources(tier1 PUBLIC processor_detect.cpp)
+    target_sources(tier1 PRIVATE processor_detect.cpp)
 else()
-    target_sources(tier1 PUBLIC processor_detect_linux.cpp qsort_s.cpp)
+    target_sources(tier1 PRIVATE processor_detect_linux.cpp qsort_s.cpp)
 endif()
 
 if(APPLE)
-    target_link_libraries(tier1 PUBLIC iconv)
+    target_link_libraries(tier1 PRIVATE iconv)
 endif()

@@ -15,4 +15,4 @@ add_library(datamodel STATIC
         undomanager.cpp
 )
 
-target_compile_definitions(datamodel PUBLIC DATAMODEL_LIB=1)
+target_compile_definitions(datamodel PRIVATE DATAMODEL_LIB=1)

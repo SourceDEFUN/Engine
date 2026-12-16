@@ -3,5 +3,5 @@ project(vtf)
 add_library(vtf STATIC vtf.cpp)
 
 if(WIN32)
-    target_sources(vtf PUBLIC s3tc_decode.cpp)
+    target_sources(vtf PRIVATE s3tc_decode.cpp)
 endif()

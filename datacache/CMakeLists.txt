@@ -10,10 +10,10 @@ add_library(datacache SHARED
 )
 
 if(ANDROID EQUAL 1)
-    target_link_libraries(datacache PUBLIC ANDROID_SUPPORT)
+    target_link_libraries(datacache PRIVATE ANDROID_SUPPORT)
 endif()
 
 add_dependencies(datacache tier0 tier1 tier2 tier3)
-target_link_libraries(datacache PUBLIC tier0 tier1 tier2 tier3)
+target_link_libraries(datacache PRIVATE tier0 tier1 tier2 tier3)
 
 install(TARGETS datacache DESTINATION bin)

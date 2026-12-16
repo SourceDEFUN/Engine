@@ -6,5 +6,5 @@ add_library(shaderlib STATIC
         shaderlib_cvar.cpp
 )
 
-target_compile_definitions(shaderlib PUBLIC FAST_MATERIALVAR_ACCESS=1)
-target_include_directories(shaderlib PUBLIC ./ ../ ../../public ../../public/tier0 ../../public/tier1 ../../common)
+target_compile_definitions(shaderlib PRIVATE FAST_MATERIALVAR_ACCESS=1)
+target_include_directories(shaderlib PRIVATE ./ ../ ../../public ../../public/tier0 ../../public/tier1 ../../common)

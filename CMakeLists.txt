@@ -5,12 +5,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 ## CONFIG
 
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -fstrip")
-else()
-    SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 -g")
-endif()
-
 # TODO: unit tests
 # TODO: add options for these
 set(BUILD_DEDICATED OFF)
@@ -59,7 +53,7 @@ add_compile_definitions(UseGUI_VGUI2) # TODO: make it changable in future!
 # platform whitelist
 if(LINUX)
     add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=0 LINUX=1 _LINUX=1 POSIX=1 _POSIX=1 PLATFORM_POSIX=1 GNUC NO_HOOK_MALLOC _DLL_EXT=.so)
-    add_compile_options(-U_FORTIFY_SOURCE)
+    add_compile_options(-U_FORTIFY_SOURCE -MMD -fno-strict-aliasing -fvisibility=hidden -mfpmath=sse)
 elseif(ANDROID EQUAL 1)
     add_compile_definitions(ANDROID=1 _ANDROID=1 LINUX=1 _LINUX=1 POSIX=1 _POSIX=1 GNUC NO_HOOK_MALLOC _DLL_EXT=.so)
     add_compile_options(-funwind-tables)

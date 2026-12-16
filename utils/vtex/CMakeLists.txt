@@ -9,10 +9,10 @@ add_library(vtex_dll SHARED
         ../../common/imageutils.cpp
 )
 
-target_include_directories(vtex_dll PUBLIC ./ ../ ../../ ../../public ../../public/tier0 ../../public/tier1 ../common ../../common ../../thirdparty)
-target_compile_definitions(vtex_dll PUBLIC VTEX_DLL=1 UTILS=1 VTEX_DLL_EXPORTS=1 PROTECTED_THINGS_DISABLE=1)
+target_include_directories(vtex_dll PRIVATE ./ ../ ../../ ../../public ../../public/tier0 ../../public/tier1 ../common ../../common ../../thirdparty)
+target_compile_definitions(vtex_dll PRIVATE VTEX_DLL=1 UTILS=1 VTEX_DLL_EXPORTS=1 PROTECTED_THINGS_DISABLE=1)
 
 add_dependencies(vtex_dll tier0 tier1 tier2 bitmap vstdlib mathlib vtf)
-target_link_libraries(vtex_dll PUBLIC tier0 tier1 tier2 bitmap vstdlib mathlib vtf jpeg png z)
+target_link_libraries(vtex_dll PRIVATE tier0 tier1 tier2 bitmap vstdlib mathlib vtf jpeg png z)
 
 install(TARGETS vtex_dll DESTINATION bin)

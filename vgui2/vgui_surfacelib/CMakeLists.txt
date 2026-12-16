@@ -9,11 +9,11 @@ add_library(vgui_surfacelib STATIC
 
 find_package(Freetype REQUIRED)
 find_package(Fontconfig REQUIRED)
-target_include_directories(vgui_surfacelib PUBLIC ./ ../ ../../ ../../public/ ../../public/tier0 ../../public/tier1 ../../common
+target_include_directories(vgui_surfacelib PRIVATE ./ ../ ../../ ../../public/ ../../public/tier0 ../../public/tier1 ../../common
                                                 Fontconfig::Fontconfig Freetype::Freetype ${FREETYPE_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS})
 
 if(WIN32)
-    target_sources(vgui_surfacelib PUBLIC Win32Font.cpp)
+    target_sources(vgui_surfacelib PRIVATE Win32Font.cpp)
 else ()
-    target_sources(vgui_surfacelib PUBLIC linuxfont.cpp)
+    target_sources(vgui_surfacelib PRIVATE linuxfont.cpp)
 endif()

@@ -79,14 +79,14 @@ add_library(GameUI SHARED
 		../public/tier0/memoverride.cpp
 )
 
-target_compile_definitions(GameUI PUBLIC GAMEUI_EXPORTS=1 NO_STEAM=1 VERSION_SAFE_STEAM_API_INTERFACES=1)
-target_include_directories(GameUI PUBLIC ./ ../thirdparty ../common/GameUI)
+target_compile_definitions(GameUI PRIVATE GAMEUI_EXPORTS=1 NO_STEAM=1 VERSION_SAFE_STEAM_API_INTERFACES=1)
+target_include_directories(GameUI PRIVATE ./ ../thirdparty ../common/GameUI)
 
 add_dependencies(GameUI tier0 tier1 tier2 tier3 vstdlib vgui_controls vtf bitmap mathlib steam_api matsys_controls)
-target_link_libraries(GameUI PUBLIC tier0 tier1 tier2 tier3 vstdlib vgui_controls vtf bitmap mathlib steam_api matsys_controls SDL3 jpeg png z)
+target_link_libraries(GameUI PRIVATE tier0 tier1 tier2 tier3 vstdlib vgui_controls vtf bitmap mathlib steam_api matsys_controls SDL3 jpeg png z)
 
 if(WIN32)
-    target_sources(GameUI PUBLIC LogoFile.cpp ChangeGameDialog.cpp OptionsSubHaptics.cpp)
+    target_sources(GameUI PRIVATE LogoFile.cpp ChangeGameDialog.cpp OptionsSubHaptics.cpp)
 endif()
 
 install(TARGETS GameUI DESTINATION bin)

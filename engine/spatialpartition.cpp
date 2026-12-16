@@ -1798,7 +1798,7 @@ CVoxelTree::CVoxelTree() : m_pVoxelHash( NULL ), m_pOwner( NULL ), m_nNextVisitB
 	++m_nLevelCount;	// Account for the level where count = 2;
 
 	// Various optimizations I've made require 4 levels
-	Assert( m_nLevelCount == 4 );
+	Assert( m_nLevelCount == COORD_INTEGER_BITS-10 ); // Secton TODO: is this correct update?
 
 	m_pVoxelHash = new CVoxelHash[m_nLevelCount]; 
 

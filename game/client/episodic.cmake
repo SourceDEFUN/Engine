@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 4.0)
 set(GAME_NAME episodic) # !SOURCESDK
 #set(GAME_NAME mod_episodic) # SOURCESDK
-target_include_directories(client PUBLIC hl2 ../shared/hl2 ../shared/episodic ../../public)
-target_compile_definitions(client PUBLIC HL2_CLIENT_DLL HL2_EPISODIC)
-target_sources(client PUBLIC
+target_include_directories(client PRIVATE hl2 ../shared/hl2 ../shared/episodic ../../public)
+target_compile_definitions(client PRIVATE HL2_CLIENT_DLL HL2_EPISODIC)
+target_sources(client PRIVATE
         hud_chat.cpp
         c_team_objectiveresource.cpp
 

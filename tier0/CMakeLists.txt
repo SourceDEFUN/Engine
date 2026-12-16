@@ -30,23 +30,23 @@ add_library(tier0 SHARED
 )
 
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-target_include_directories(tier0 PUBLIC SDL3::SDL3)
+target_include_directories(tier0 PRIVATE SDL3::SDL3)
 
 # TODO: change the names of these macros
-target_compile_definitions(tier0 PUBLIC TIER0_DLL_EXPORT=1 WAF_CFLAGS=${CMAKE_CXX_FLAGS} WAF_LDFLAGS=${CMAKE_SHARED_LINKER_FLAGS})
+target_compile_definitions(tier0 PRIVATE TIER0_DLL_EXPORT=1 WAF_CFLAGS=${CMAKE_CXX_FLAGS} WAF_LDFLAGS=${CMAKE_SHARED_LINKER_FLAGS})
 
 if(WIN32)
-    target_sources(tier0 PUBLIC assert_dialog.rc platform.cpp pme.cpp win32consoleio.cpp)
+    target_sources(tier0 PRIVATE assert_dialog.rc platform.cpp pme.cpp win32consoleio.cpp)
     if(ARCHITECTURE STREQUAL 64bit)
-        target_sources(tier0 PUBLIC InterlockedCompareExchange128.S)
+        target_sources(tier0 PRIVATE InterlockedCompareExchange128.S)
     endif()
 	if(NOT DEFINED NO_VCR)
-		target_sources(tier0 PUBLIC vcrmode.cpp)
+		target_sources(tier0 PRIVATE vcrmode.cpp)
 	endif()
 else()
-    target_sources(tier0 PUBLIC cpu_posix.cpp platform_posix.cpp)
+    target_sources(tier0 PRIVATE cpu_posix.cpp platform_posix.cpp)
 	if(NOT DEFINED NO_VCR)
-		target_sources(tier0 PUBLIC vcrmode_posix.cpp)
+		target_sources(tier0 PRIVATE vcrmode_posix.cpp)
 	endif()
 endif()
 

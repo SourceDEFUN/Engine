@@ -65,6 +65,9 @@ struct GLMRect;
 // Secton: i'm losing my fuckinfg sanity over porting this piece of shit to SDL3
 typedef SDL_GLContext PseudoGLContextPtr;
 
+extern "C" void	GLMPrintfVA( const char *fmt, va_list vargs );
+extern "C" void	GLMPrintf( const char *fmt, ... );
+
 // types
 
 	// 3-d integer box (used for texture lock/unlock etc)

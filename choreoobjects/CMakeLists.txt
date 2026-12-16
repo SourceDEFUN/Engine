@@ -8,4 +8,4 @@ add_library(choreoobjects STATIC
         ../game/shared/sceneimage.cpp
 )
 
-target_include_directories(choreoobjects PUBLIC ../game/shared ../utils/common)
+target_include_directories(choreoobjects PRIVATE ../game/shared ../utils/common)

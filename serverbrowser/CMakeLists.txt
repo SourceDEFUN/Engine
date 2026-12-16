@@ -25,9 +25,9 @@ add_library(ServerBrowser SHARED
 		../public/tier0/memoverride.cpp
 )
 
-target_compile_definitions(ServerBrowser PUBLIC SERVERBROWSER_EXPORTS=1 VERSION_SAFE_STEAM_API_INTERFACES GAME_SRC=1)
+target_compile_definitions(ServerBrowser PRIVATE SERVERBROWSER_EXPORTS=1 VERSION_SAFE_STEAM_API_INTERFACES GAME_SRC=1)
 
 add_dependencies(ServerBrowser tier0 vgui_controls mathlib tier1 tier2 tier3 vstdlib steam_api)
-target_link_libraries(ServerBrowser PUBLIC tier0 vgui_controls mathlib tier1 tier2 tier3 vstdlib steam_api)
+target_link_libraries(ServerBrowser PRIVATE tier0 vgui_controls mathlib tier1 tier2 tier3 vstdlib steam_api)
 
 install(TARGETS ServerBrowser DESTINATION bin)

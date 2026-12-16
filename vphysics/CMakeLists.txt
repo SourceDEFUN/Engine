@@ -25,10 +25,10 @@ add_library(vphysics SHARED
 		../public/tier0/memoverride.cpp
 )
 
-target_include_directories(vphysics PUBLIC ../ivp/ivp_intern ../ivp/ivp_collision ../ivp/ivp_physics ../ivp/ivp_surface_manager ../ivp/ivp_utility ../ivp/ivp_controller ../ivp/ivp_compact_builder ../ivp/havana/havok ../ivp/havana)
-target_compile_definitions(vphysics PUBLIC VPHYSICS_EXPORTS HAVANA_CONSTRAINTS HAVOK_MOPP)
+target_include_directories(vphysics PRIVATE ../ivp/ivp_intern ../ivp/ivp_collision ../ivp/ivp_physics ../ivp/ivp_surface_manager ../ivp/ivp_utility ../ivp/ivp_controller ../ivp/ivp_compact_builder ../ivp/havana/havok ../ivp/havana)
+target_compile_definitions(vphysics PRIVATE VPHYSICS_EXPORTS HAVANA_CONSTRAINTS HAVOK_MOPP)
 
 add_dependencies(vphysics tier0 tier1 tier2 vstdlib mathlib havana_constraints hk_math hk_base ivp_compactbuilder ivp_physics)
-target_link_libraries(vphysics PUBLIC tier0 tier1 tier2 vstdlib mathlib havana_constraints hk_math hk_base ivp_compactbuilder ivp_physics)
+target_link_libraries(vphysics PRIVATE tier0 tier1 tier2 vstdlib mathlib havana_constraints hk_math hk_base ivp_compactbuilder ivp_physics)
 
 install(TARGETS vphysics DESTINATION bin)

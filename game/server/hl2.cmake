@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 4.0)
 set(GAME_NAME hl2)
-target_include_directories(server PUBLIC ../.. ./ ../shared/hl2 hl2)
-target_compile_definitions(server PUBLIC HL2_DLL USES_SAVERESTORE)
-target_sources(server PUBLIC
+target_include_directories(server PRIVATE ../.. ./ ../shared/hl2 hl2)
+target_compile_definitions(server PRIVATE HL2_DLL USES_SAVERESTORE)
+target_sources(server PRIVATE
 	"ai_eventresponse.cpp"
 	"ai_eventresponse.h"
 	"ai_relationship.cpp"

@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 4.0)
 set(GAME_NAME episodic)
-target_include_directories(server PUBLIC ../.. ./ ../shared/hl2 ../shared/episodic hl2 episodic)
-target_compile_definitions(server PUBLIC HL2_DLL HL2_EPISODIC USES_SAVERESTORE)
-target_sources(server PUBLIC
+target_include_directories(server PRIVATE ../.. ./ ../shared/hl2 ../shared/episodic hl2 episodic)
+target_compile_definitions(server PRIVATE HL2_DLL HL2_EPISODIC USES_SAVERESTORE)
+target_sources(server PRIVATE
         ai_eventresponse.cpp
         ai_relationship.cpp
         base_gameinterface.cpp

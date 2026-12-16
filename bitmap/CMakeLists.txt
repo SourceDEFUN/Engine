@@ -16,5 +16,5 @@ add_library(bitmap STATIC
         bitmap.cpp
 )
 if(WIN32)
-    target_sources(bitmap PUBLIC float_bm4.cpp)
+    target_sources(bitmap PRIVATE float_bm4.cpp)
 endif()

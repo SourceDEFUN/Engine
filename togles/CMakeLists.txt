@@ -15,15 +15,15 @@ add_library(togl SHARED
         linuxwin/decompress.c
 )
 
-target_compile_definitions(togl PUBLIC TOGL_DLL_EXPORT=1)
+target_compile_definitions(togl PRIVATE TOGL_DLL_EXPORT=1)
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-target_include_directories(togl PUBLIC ./ ../public ../public/tier0 ../public/tier1 SDL3::SDL3)
+target_include_directories(togl PRIVATE ./ ../public ../public/tier0 ../public/tier1 SDL3::SDL3)
 
 add_dependencies(togl tier0 tier1 tier2 vstdlib mathlib)
-target_link_libraries(togl PUBLIC tier0 tier1 tier2 vstdlib mathlib)
+target_link_libraries(togl PRIVATE tier0 tier1 tier2 vstdlib mathlib)
 
 if(APPLE)
-    target_sources(togl PUBLIC linuxwin/glmgrcocoa.mm)
+    target_sources(togl PRIVATE linuxwin/glmgrcocoa.mm)
 endif()
 
 install(TARGETS togl DESTINATION bin)

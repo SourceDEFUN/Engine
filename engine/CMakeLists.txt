@@ -167,7 +167,7 @@ add_library(engine SHARED
 		masterserver.cpp
 )
 
-target_compile_definitions(engine PUBLIC
+target_compile_definitions(engine PRIVATE
         __USEA3D
         _ADD_EAX_
         ENGINE_DLL
@@ -177,7 +177,7 @@ target_compile_definitions(engine PUBLIC
         VOICE_OVER_IP
 )
 
-target_include_directories(engine PUBLIC
+target_include_directories(engine PRIVATE
         audio
         ../public/engine/audio
         audio/
@@ -186,7 +186,7 @@ target_include_directories(engine PUBLIC
 
 find_package(CURL REQUIRED)
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-target_link_libraries(engine PUBLIC
+target_link_libraries(engine PRIVATE
         tier0
         vgui_controls
         dmxloader
@@ -211,49 +211,49 @@ target_link_libraries(engine PUBLIC
 
 if(BUILD_GL)
 	add_dependencies(engine togl)
-	target_link_libraries(engine PUBLIC togl)
+	target_link_libraries(engine PRIVATE togl)
 endif()
 
 if(BUILD_SDL)
-    target_sources(engine PUBLIC audio/voice_record_sdl.cpp)
+    target_sources(engine PRIVATE audio/voice_record_sdl.cpp)
     if(NOT APPLE)
-        target_sources(engine PUBLIC audio/snd_dev_sdl.cpp)
+        target_sources(engine PRIVATE audio/snd_dev_sdl.cpp)
     endif()
 endif()
 
 if(WIN32)
-    target_sources(engine PUBLIC ../public/tier0/memoverride.cpp)
-    target_link_libraries(engine PUBLIC bzip2)
+    target_sources(engine PRIVATE ../public/tier0/memoverride.cpp)
+    target_link_libraries(engine PRIVATE bzip2)
 else()
-    target_sources(engine PUBLIC audio/snd_posix.cpp)
+    target_sources(engine PRIVATE audio/snd_posix.cpp)
 endif()
 
 if(ANDROID EQUAL 1)
-    target_link_libraries(engine PUBLIC ssl crypto)
+    target_link_libraries(engine PRIVATE ssl crypto)
 endif()
 
 if(BUILD_DEDICATED)
-    target_sources(engine PUBLIC cl_null.cpp sys_stubwind.cpp)
-    target_compile_definitions(engine PUBLIC SWDS=1 NO_STEAM=1)
+    target_sources(engine PRIVATE cl_null.cpp sys_stubwind.cpp)
+    target_compile_definitions(engine PRIVATE SWDS=1 NO_STEAM=1)
 else()
     if(APPLE)
-        target_sources(engine PUBLIC audio/snd_dev_openal.cpp audio/snd_dev_mac_audioqueue.cpp audio/voice_record_mac_audioqueue.cpp)
-        target_compile_definitions(engine PUBLIC HAVE_OPENAL=1)
-        target_link_libraries(engine PUBLIC appkit coreaudio audiotoolbox systemconfiguration)
+        target_sources(engine PRIVATE audio/snd_dev_openal.cpp audio/snd_dev_mac_audioqueue.cpp audio/voice_record_mac_audioqueue.cpp)
+        target_compile_definitions(engine PRIVATE HAVE_OPENAL=1)
+        target_link_libraries(engine PRIVATE appkit coreaudio audiotoolbox systemconfiguration)
     endif()
 
     if(WIN32)
-        target_sources(engine PUBLIC
+        target_sources(engine PRIVATE
                 audio/snd_dev_direct.cpp
                 audio/snd_dev_wave.cpp
                 audio/voice_mixer_controls.cpp
                 audio/voice_record_dsound.cpp
         )
     else()
-        target_sources(engine PUBLIC sys_stubwind.cpp audio/voice_mixer_controls_openal.cpp audio/voice_record_openal.cpp)
+        target_sources(engine PRIVATE sys_stubwind.cpp audio/voice_mixer_controls_openal.cpp audio/voice_record_openal.cpp)
     endif()
 
-    target_sources(engine PUBLIC
+    target_sources(engine PRIVATE
             client_pch.cpp
 			cl_rcon.cpp
 			r_efx.cpp

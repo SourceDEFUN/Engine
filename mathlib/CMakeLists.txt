@@ -25,5 +25,5 @@ add_library(mathlib STATIC
         almostequal.cpp
 )
 
-target_include_directories(mathlib PUBLIC ../public/mathlib)
-target_compile_definitions(mathlib PUBLIC MATHLIB_LIB=1)
+target_include_directories(mathlib PRIVATE ../public/mathlib)
+target_compile_definitions(mathlib PRIVATE MATHLIB_LIB=1)

@@ -2,34 +2,34 @@ cmake_minimum_required(VERSION 4.0)
 project(client)
 add_library(client SHARED)
 
-target_include_directories(client PUBLIC game_controls ../../vgui2/include ../../vgui2/vgui_controls ../shared .)
+target_include_directories(client PRIVATE game_controls ../../vgui2/include ../../vgui2/vgui_controls ../shared .)
 
 # DISABLE_STEAM doesn't work, NO_STEAM is actually checked
-target_compile_definitions(client PUBLIC DISABLE_STEAM=1 NO_STEAM CLIENT_DLL NO_STRING_T VECTOR _snprintf=use_Q_snprintf_instead) # strncpy=use_Q_strncpy_instead
+target_compile_definitions(client PRIVATE DISABLE_STEAM=1 NO_STEAM CLIENT_DLL NO_STRING_T VECTOR _snprintf=use_Q_snprintf_instead) # strncpy=use_Q_strncpy_instead
 
 add_dependencies     (client        tier0 tier1 tier2 tier3 particles dmxloader vgui_controls matsys_controls mathlib vstdlib choreoobjects steam_api bitmap vtf)
-target_link_libraries(client PUBLIC tier0 tier1 tier2 tier3 particles dmxloader vgui_controls matsys_controls mathlib vstdlib choreoobjects steam_api bitmap vtf)
-target_sources(client PUBLIC in_touch.cpp ../../public/tier0/memoverride.cpp)
+target_link_libraries(client PRIVATE tier0 tier1 tier2 tier3 particles dmxloader vgui_controls matsys_controls mathlib vstdlib choreoobjects steam_api bitmap vtf)
+target_sources(client PRIVATE in_touch.cpp ../../public/tier0/memoverride.cpp)
 
 find_package(CURL REQUIRED)
-target_link_libraries(client PUBLIC rt z CURL::libcurl)
+target_link_libraries(client PRIVATE rt z CURL::libcurl)
 
 if(WIN32)
-    target_compile_definitions(client PUBLIC fopen=dont_use_fopen)
-    target_sources(client PUBLIC ../../public/haptics/haptic_utils.cpp)
+    target_compile_definitions(client PRIVATE fopen=dont_use_fopen)
+    target_sources(client PRIVATE ../../public/haptics/haptic_utils.cpp)
 endif()
 
 if(UNIX)
 	find_package(OpenSSL REQUIRED)
-    target_link_libraries(client PUBLIC OpenSSL::Crypto)
+    target_link_libraries(client PRIVATE OpenSSL::Crypto)
 endif()
 
 if(LINUX)
 	find_package(OpenSSL REQUIRED)
-    target_link_libraries(client PUBLIC OpenSSL::SSL)
+    target_link_libraries(client PRIVATE OpenSSL::SSL)
 endif()
 
-target_sources(client PUBLIC
+target_sources(client PRIVATE
         hl2/C_Func_Monitor.cpp
 		geiger.cpp
 		history_resource.cpp
