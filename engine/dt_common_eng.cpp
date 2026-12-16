@@ -88,6 +88,12 @@ bool DataTable_SetupReceiveTableFromSendTable( SendTable *sendTable, bool bNeeds
 		pRecvTable->m_pDecoder = pDecoder;
 		pDecoder->m_pTable = pRecvTable;
 
+		if (pClientSendTable == nullptr)
+		{
+			DataTable_Warning("Client send table is null for SendTable '%s'.\n", pTable->m_pNetTableName);
+			return false;
+		}
+
 		pDecoder->m_pClientSendTable = pClientSendTable;
 		pDecoder->m_Precalc.m_pSendTable = pClientSendTable->GetSendTable();
 		pClientSendTable->GetSendTable()->m_pPrecalc = &pDecoder->m_Precalc;

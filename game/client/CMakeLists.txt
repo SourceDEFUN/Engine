@@ -122,6 +122,9 @@ target_sources(client PRIVATE
 		c_rope.cpp
 		c_rumble.cpp
 		c_sceneentity.cpp
+		c_steamjet.cpp
+		c_testtraceline.cpp
+		c_particle_smokegrenade.cpp
 		c_shadowcontrol.cpp
 		c_slideshow_display.cpp
 		c_smoke_trail.cpp
@@ -372,7 +375,7 @@ target_sources(client PRIVATE
 		toggletextureproxy.cpp
 		toolframework_client.cpp
 		touch.cpp
-		# train.cpp # what the hell is this?!?
+		train.cpp
 		../shared/usercmd.cpp
 		../shared/usermessages.cpp
 		../shared/util_shared.cpp
