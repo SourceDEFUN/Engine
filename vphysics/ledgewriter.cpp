@@ -5,7 +5,7 @@
 //
 //=============================================================================
 #include "cbase.h"
-#include "convert.h"
+#include "conversion.h"
 
 #include <ivp_surface_manager.hxx>
 #include <ivp_surman_polygon.hxx>

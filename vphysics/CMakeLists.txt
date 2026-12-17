@@ -1,34 +1,58 @@
 cmake_minimum_required(VERSION 4.0)
 project(vphysics)
+
+set( CMAKE_CXX_STANDARD 20 )
+# set( CMAKE_CXX_STANDARD_REQUIRED ON )
+# set( CMAKE_CXX_EXTENSIONS OFF )
+set( CMAKE_C_STANDARD 17 )
+set( CMAKE_C_STANDARD_REQUIRED ON )
+set( CMAKE_POSITION_INDEPENDENT_CODE ON )
+# set( CMAKE_EXPORT_COMPILE_COMMANDS ON )
+
 add_library(vphysics SHARED
-        convert.cpp
-		../public/filesystem_helpers.cpp
-		ledgewriter.cpp
-		main.cpp
-		physics_airboat.cpp
+        box3d_setup.cpp
+		conversion.cpp
+		create_interface.cpp
+		parse_file.cpp
+		# main.cpp
+		physics.cpp
+		physics_car_system.cpp
 		physics_collide.cpp
+		physics_collision.cpp
+		physics_collision_set.cpp
 		physics_constraint.cpp
-		physics_controller_raycast_vehicle.cpp
+		physics_constraint_solver.cpp
+		physics_controller.cpp
 		physics_environment.cpp
-		physics_fluid.cpp
-		physics_friction.cpp
-		physics_material.cpp
-		physics_motioncontroller.cpp
+		physics_filter_table.cpp
+		physics_fluid_controller.cpp
+		physics_friction_snapshot.cpp
+		physics_motion_controller.cpp
 		physics_object.cpp
-		physics_shadow.cpp
+		physics_object_pair_hash.cpp
+		physics_player_controller.cpp
+		physics_polyhedron.cpp
+		physics_shadow_controller.cpp
 		physics_spring.cpp
-		physics_vehicle.cpp
-		physics_virtualmesh.cpp
-		trace.cpp
-		vcollide_parse.cpp
+		physics_surface_props.cpp
+		physics_task_pool.cpp
+		physics_trace.cpp
+		physics_vehicle_controller.cpp
+		physics_virtual_mesh.cpp
+		vphysics_key_parser.cpp
 		vphysics_saverestore.cpp
-		../public/tier0/memoverride.cpp
+		compact_builder/compact_surface.cpp
+		compact_builder/qhull_build.c
+		compact_builder/surface_builder_ledge_soup.cpp
+		compact_builder/surface_builder_pointsoup.cpp
+		compact_builder/template_polygon.cpp
+		# ../public/tier0/memoverride.cpp
 )
 
-target_include_directories(vphysics PRIVATE ../ivp/ivp_intern ../ivp/ivp_collision ../ivp/ivp_physics ../ivp/ivp_surface_manager ../ivp/ivp_utility ../ivp/ivp_controller ../ivp/ivp_compact_builder ../ivp/havana/havok ../ivp/havana)
-target_compile_definitions(vphysics PRIVATE VPHYSICS_EXPORTS HAVANA_CONSTRAINTS HAVOK_MOPP)
+target_include_directories(vphysics PRIVATE ${CMAKE_SOURCE_DIR}/box3d/include ${CMAKE_CURRENT_LIST_DIR}/compact_builder ${CMAKE_CURRENT_LIST_DIR}/qhull)
+include(Qhull.cmake)
 
-add_dependencies(vphysics tier0 tier1 tier2 vstdlib mathlib havana_constraints hk_math hk_base ivp_compactbuilder ivp_physics)
-target_link_libraries(vphysics PRIVATE tier0 tier1 tier2 vstdlib mathlib havana_constraints hk_math hk_base ivp_compactbuilder ivp_physics)
+add_dependencies(vphysics tier0 tier1 tier2 vstdlib)
+target_link_libraries(vphysics PRIVATE tier0 tier1 tier2 vstdlib box3d::box3d qhull)
 
 install(TARGETS vphysics DESTINATION bin)

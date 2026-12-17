@@ -1,288 +1,580 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
-//
-// Purpose: 
-//
-// $NoKeywords: $
-//=============================================================================//
-
-#ifndef PHYSICS_OBJECT_H
-#define PHYSICS_OBJECT_H
-
-#ifdef _WIN32
 #pragma once
-#endif
 
+#include "bspflags.h"
 #include "vphysics_interface.h"
+#include "tier0/valve_minmax_off.h"
 
-class IVP_Real_Object;
-class IVP_Environment;
-class IVP_U_Float_Point;
-class IVP_SurfaceManager;
-class IVP_Controller;
+#include "compact_builder/math_util.h"
+
+#include "box3d/collision.h"
+#include "box3d/id.h"
+#include "box3d/math_functions.h"
+
+#include <cfloat>
+#include <string>
+#include <vector>
+
+class CPhysCollide;
+class CPhysicsConstraint;
 class CPhysicsEnvironment;
-struct vphysics_save_cphysicsobject_t
-{
-	const CPhysCollide *pCollide;
-	const char *pName;
-	float	sphereRadius;
+class CPhysicsSpring;
+class CPhysicsVehicleController;
+class IController;
+struct FrictionContact_t;
+struct vphysics_save_cphysicsobject_t;
 
-	bool	isStatic;
-	bool	collisionEnabled;
-	bool	gravityEnabled;
-	bool	dragEnabled;
-	bool	motionEnabled;
-	bool	isAsleep;
-	bool	isTrigger;
-	bool	asleepSinceCreation;		// has this been asleep since creation?
-	bool	hasTouchedDynamic;
-	bool	hasShadowController;
-	short	collideType;
-	unsigned short	gameIndex;
-	int		hingeAxis;
-	int		materialIndex;
-	float	mass;
-	Vector	rotInertia;
-	float	speedDamping;
-	float	rotSpeedDamping;
-	Vector	massCenterOverride;
+inline constexpr uint64_t MOVING_SHAPE_BIT = 1;
+inline constexpr uint64_t STATIC_SHAPE_BIT = 2;
+inline constexpr uint64_t PINNED_SHAPE_BIT = 4;
 
-	unsigned int	callbacks;
-	unsigned int	gameFlags;
-
-	unsigned int	contentsMask;
-
-	float			volume;
-	float			dragCoefficient;
-	float			angDragCoefficient;
-	IPhysicsShadowController	*pShadow;
-	//bool			m_shadowTempGravityDisable;
-
-	Vector			origin;
-	QAngle			angles;
-	Vector			velocity;
-	AngularImpulse	angVelocity;
-
-	DECLARE_SIMPLE_DATADESC();
-};
-
-enum
-{
-	OBJ_AWAKE = 0,			// awake, simulating
-	OBJ_STARTSLEEP = 1,		// going to sleep, but not queried yet
-	OBJ_SLEEP = 2,			// sleeping, no state changes since last query
-};
-
-
-class CPhysicsObject : public IPhysicsObject
+class CPhysicsObject final : public IPhysicsObject
 {
 public:
-	CPhysicsObject( void );
-	virtual ~CPhysicsObject( void );
+	enum SleepState_t : unsigned char
+	{
+		AWAKE = 0,
+		FELL_ASLEEP = 1,
+		ASLEEP = 2,
+	};
 
-	void			Init( const CPhysCollide *pCollisionModel, IVP_Real_Object *pObject, int materialIndex, float volume, float drag, float angDrag );
+	enum RestState_t : unsigned char
+	{
+		REST_MOVING = 1,
+		REST_RESTING = 2,
+		REST_READY = 3,
+		REST_FROZEN = 8,
+	};
 
-	// IPhysicsObject functions
-	bool			IsStatic() const;
-	bool			IsAsleep() const;
-	bool			IsTrigger() const;
-	bool			IsFluid() const;
-	bool			IsHinged() const { return (m_hingedAxis != 0) ? true : false; }
-	bool			IsCollisionEnabled() const;
-	bool			IsGravityEnabled() const;
-	bool			IsDragEnabled() const;
-	bool			IsMotionEnabled() const;
-	bool			IsMoveable() const;
-	bool			IsAttachedToConstraint( bool bExternalOnly ) const;
+	static CPhysicsObject *CreatePolyObject( CPhysicsEnvironment *pEnvironment, const CPhysCollide *pCollide, int materialIndex, const Vector &position, const QAngle &angles, objectparams_t *pParams, bool isStatic );
+	static CPhysicsObject *CreateSphereObject( CPhysicsEnvironment *pEnvironment, float radius, int materialIndex, const Vector &position, const QAngle &angles, objectparams_t *pParams, bool isStatic );
+	static CPhysicsObject *CreateFromRecord( CPhysicsEnvironment *pEnvironment, const vphysics_save_cphysicsobject_t &record, void *pGameData );
 
+	~CPhysicsObject() override;
 
-	void			EnableCollisions( bool enable );
-	// Enable / disable gravity for this object
-	void			EnableGravity( bool enable );
-	// Enable / disable air friction / drag for this object
-	void			EnableDrag( bool enable );
-	void			EnableMotion( bool enable );
+	bool IsStatic() const override { return m_bStatic; }
 
-	void			SetGameData( void *pAppData );
-	void			*GetGameData( void ) const;
-	void			SetCallbackFlags( unsigned short callbackflags );
-	unsigned short	GetCallbackFlags( void ) const;
-	void			SetGameFlags( unsigned short userFlags );
-	unsigned short	GetGameFlags( void ) const;
-	void			SetGameIndex( unsigned short gameIndex );
-	unsigned short	GetGameIndex( void ) const;
+	bool IsAsleep() const override;
 
-	void			Wake();
-	void			WakeNow();
-	void			Sleep();
-	void			RecheckCollisionFilter();
-	void			RecheckContactPoints();
+	bool IsTrigger() const override { return m_bTrigger; }
 
-	void			SetMass( float mass );
-	float			GetMass( void ) const;
-	float			GetInvMass( void ) const;
-	void			SetInertia( const Vector &inertia );
-	Vector			GetInertia( void ) const;
-	Vector			GetInvInertia( void ) const;
+	bool IsFluid() const override { return m_pFluidController != nullptr; }
 
-	void			GetDamping( float *speed, float *rot ) const;
-	void			SetDamping( const float *speed, const float *rot );
-	void			SetDragCoefficient( float *pDrag, float *pAngularDrag );
-	void			SetBuoyancyRatio( float ratio );
-	int				GetMaterialIndex() const { return GetMaterialIndexInternal(); }
-	void			SetMaterialIndex( int materialIndex );
-	inline int		GetMaterialIndexInternal( void ) const { return m_materialIndex; }
+	bool IsHinged() const override { return m_nHingedAxis >= 0; }
 
-	unsigned int	GetContents() const { return m_contentsMask; }
-	void			SetContents( unsigned int contents );
+	bool IsCollisionEnabled() const override { return m_bCollisionEnabled; }
 
-	float			GetSphereRadius() const;
-	Vector			GetMassCenterLocalSpace() const;
-	float			GetEnergy() const;
+	bool IsGravityEnabled() const override;
+	bool IsDragEnabled() const override;
 
-	void			SetPosition( const Vector &worldPosition, const QAngle &angles, bool isTeleport = false );
-	void			SetPositionMatrix( const matrix3x4_t& matrix, bool isTeleport = false  );
-	void			GetPosition( Vector *worldPosition, QAngle *angles ) const;
-	void			GetPositionMatrix( matrix3x4_t *positionMatrix ) const;
+	bool IsMotionEnabled() const override { return m_bMotionEnabled; }
 
-	void			SetVelocity( const Vector *velocity, const AngularImpulse *angularVelocity );
-	void			SetVelocityInstantaneous( const Vector *velocity, const AngularImpulse *angularVelocity );
-	void			AddVelocity( const Vector *velocity, const AngularImpulse *angularVelocity );
-	void			GetVelocity( Vector *velocity, AngularImpulse *angularVelocity ) const;
-	void			GetImplicitVelocity( Vector *velocity, AngularImpulse *angularVelocity ) const;
-	void			GetVelocityAtPoint( const Vector &worldPosition, Vector *pVelocity ) const;
+	bool IsMoveable() const override { return !m_bStatic && m_bMotionEnabled; }
 
-	void			LocalToWorld( Vector *worldPosition, const Vector &localPosition ) const;
-	void			WorldToLocal( Vector *localPosition, const Vector &worldPosition ) const;
-	void			LocalToWorldVector( Vector *worldVector, const Vector &localVector ) const;
-	void			WorldToLocalVector( Vector *localVector, const Vector &worldVector ) const;
+	bool IsAttachedToConstraint( bool bExternalOnly ) const override;
 
-	void			ApplyForceCenter( const Vector &forceVector );
-	void			ApplyForceOffset( const Vector &forceVector, const Vector &worldPosition );
-	void			ApplyTorqueCenter( const AngularImpulse & );
-	void			CalculateForceOffset( const Vector &forceVector, const Vector &worldPosition, Vector *centerForce, AngularImpulse *centerTorque ) const;
-	void			CalculateVelocityOffset( const Vector &forceVector, const Vector &worldPosition, Vector *centerVelocity, AngularImpulse *centerAngularVelocity ) const;
-	float			CalculateLinearDrag( const Vector &unitDirection ) const;
-	float			CalculateAngularDrag( const Vector &objectSpaceRotationAxis ) const;
+	void EnableCollisions( bool enable ) override;
+	void EnableGravity( bool enable ) override;
+	void EnableDrag( bool enable ) override;
+	void EnableMotion( bool enable ) override;
 
-	bool			GetContactPoint( Vector *contactPoint, IPhysicsObject **contactObject ) const;
-	void			SetShadow( float maxSpeed, float maxAngularSpeed, bool allowPhysicsMovement, bool allowPhysicsRotation );
-	void			UpdateShadow( const Vector &targetPosition, const QAngle &targetAngles, bool tempDisableGravity, float timeOffset );
-	void			RemoveShadowController();
-	int				GetShadowPosition( Vector *position, QAngle *angles ) const;
-	IPhysicsShadowController *GetShadowController( void ) const;
-	float			ComputeShadowControl( const hlshadowcontrol_params_t &params, float secondsToArrival, float dt );
+	void SetGameData( void *pGameData ) override { m_pGameData = pGameData; }
 
-	const CPhysCollide	*GetCollide( void ) const;
-	char const		*GetName() const;
+	void *GetGameData() const override { return m_pGameData; }
 
-	float			GetDragInDirection( const IVP_U_Float_Point &dir ) const;
-	float			GetAngularDragInDirection( const IVP_U_Float_Point &angVelocity ) const;
-	void			BecomeTrigger();
-	void			RemoveTrigger();
-	void			BecomeHinged( int localAxis );
-	void			RemoveHinged();
+	void SetGameFlags( unsigned short userFlags ) override { m_nGameFlags = userFlags; }
 
-	IPhysicsFrictionSnapshot *CreateFrictionSnapshot();
-	void			DestroyFrictionSnapshot( IPhysicsFrictionSnapshot *pSnapshot );
+	unsigned short GetGameFlags() const override { return m_nGameFlags; }
 
-	void			OutputDebugInfo() const;
+	void SetGameIndex( unsigned short gameIndex ) override { m_nGameIndex = gameIndex; }
 
-	// local functions
-	inline	IVP_Real_Object *GetObject( void ) const { return m_pObject; }
-	inline int		CallbackFlags( void ) const { return m_callbacks; }
-	inline void		AddCallbackFlags( unsigned short flags ) { m_callbacks |= flags; }
-	inline void		RemoveCallbackFlags( unsigned short flags ) { m_callbacks &= ~flags; }
-	inline bool		HasTouchedDynamic();
-	inline void		SetTouchedDynamic();
-	void			NotifySleep( void );
-	void			NotifyWake( void );
-	int				GetSleepState( void ) const { return m_sleepState; }
-	inline void		ForceSilentDelete() { m_forceSilentDelete = true; }
+	unsigned short GetGameIndex() const override { return m_nGameIndex; }
 
-	inline int		GetActiveIndex( void ) const { return m_activeIndex; }
-	inline void		SetActiveIndex( int index ) { m_activeIndex = index; }
-	inline float	GetBuoyancyRatio( void ) const { return m_buoyancyRatio; }
-	// returns true if the mass center is set to the default for the collision model
-	bool			IsMassCenterAtDefault() const;
+	void SetCallbackFlags( unsigned short callbackflags ) override { m_nCallbackFlags = callbackflags; }
 
-	// is this object simulated, or controlled by game logic?
-	bool			IsControlledByGame() const;
+	unsigned short GetCallbackFlags() const override { return m_nCallbackFlags; }
 
-	IVP_SurfaceManager *GetSurfaceManager( void ) const;
+	void Wake() override;
+	void Sleep() override;
+	void RecheckCollisionFilter() override;
+	void RecheckContactPoints() override;
 
-	void			WriteToTemplate( vphysics_save_cphysicsobject_t &objectTemplate );
-	void			InitFromTemplate( CPhysicsEnvironment *pEnvironment, void *pGameData, const vphysics_save_cphysicsobject_t &objectTemplate );
+	void SetMass( float mass ) override;
 
-	CPhysicsEnvironment	*GetVPhysicsEnvironment();
-	const CPhysicsEnvironment	*GetVPhysicsEnvironment() const;
+	float GetMass() const override { return m_flMass; }
+
+	float GetInvMass() const override { return m_flInvMass; }
+
+	float GetFrictionInvMass( b3Vec3 localOffset ) const;
+
+	Vector GetInertia() const override;
+	Vector GetInvInertia() const override;
+	void SetInertia( const Vector &inertia ) override;
+	void SetDamping( const float *speed, const float *rot ) override;
+	void GetDamping( float *speed, float *rot ) const override;
+	void SetDragCoefficient( float *pDrag, float *pAngularDrag ) override;
+
+	void SetBuoyancyRatio( float ratio ) override { m_flBuoyancyRatio = ratio; }
+
+	float GetBuoyancyRatio() const /*override*/ { return m_flBuoyancyRatio; }
+
+	int GetMaterialIndex() const override { return m_nMaterialIndex; }
+
+	void SetMaterialIndex( int materialIndex ) override;
+
+	unsigned int GetContents() const override { return m_nContents; }
+
+	void SetContents( unsigned int contents ) override { m_nContents = contents; }
+
+	float GetSphereRadius() const override;
+	float GetEnergy() const override;
+
+	Vector GetMassCenterLocalSpace() const override { return m_MassCenter; }
+
+	void SetPosition( const Vector &worldPosition, const QAngle &angles, bool isTeleport ) override;
+	void SetPositionMatrix( const matrix3x4_t &matrix, bool isTeleport ) override;
+	void GetPosition( Vector *worldPosition, QAngle *angles ) const override;
+	void GetPositionMatrix( matrix3x4_t *positionMatrix ) const override;
+
+	void SetVelocity( const Vector *velocity, const AngularImpulse *angularVelocity ) override;
+	void SetVelocityInstantaneous( const Vector *velocity, const AngularImpulse *angularVelocity ) override;
+	void GetVelocity( Vector *velocity, AngularImpulse *angularVelocity ) const override;
+	void AddVelocity( const Vector *velocity, const AngularImpulse *angularVelocity ) override;
+	void GetVelocityAtPoint( const Vector &worldPosition, Vector *pVelocity ) const override;
+	void GetImplicitVelocity( Vector *velocity, AngularImpulse *angularVelocity ) const override;
+
+	void LocalToWorld( Vector *worldPosition, const Vector &localPosition ) const override;
+	void WorldToLocal( Vector *localPosition, const Vector &worldPosition ) const override;
+	void LocalToWorldVector( Vector *worldVector, const Vector &localVector ) const override;
+	void WorldToLocalVector( Vector *localVector, const Vector &worldVector ) const override;
+
+	void ApplyForceCenter( const Vector &forceVector ) override;
+	void ApplyForceOffset( const Vector &forceVector, const Vector &worldPosition ) override;
+	void ApplyTorqueCenter( const AngularImpulse &torque ) override;
+	void CalculateForceOffset( const Vector &forceVector, const Vector &worldPosition, Vector *centerForce, AngularImpulse *centerTorque ) const override;
+	void CalculateVelocityOffset( const Vector &forceVector, const Vector &worldPosition, Vector *centerVelocity, AngularImpulse *centerAngularVelocity ) const override;
+	float CalculateLinearDrag( const Vector &unitDirection ) const override;
+	float CalculateAngularDrag( const Vector &objectSpaceRotationAxis ) const override;
+
+	bool GetContactPoint( Vector *contactPoint, IPhysicsObject **contactObject ) const override;
+
+	void SetShadow( float maxSpeed, float maxAngularSpeed, bool allowPhysicsMovement, bool allowPhysicsRotation ) override;
+	void UpdateShadow( const Vector &targetPosition, const QAngle &targetAngles, bool tempDisableGravity, float timeOffset ) override;
+	int GetShadowPosition( Vector *position, QAngle *angles ) const override;
+
+	IPhysicsShadowController *GetShadowController() const override { return m_pShadow; }
+
+	void RemoveShadowController() override;
+	float ComputeShadowControl( const hlshadowcontrol_params_t &params, float secondsToArrival, float dt ) override;
+
+	const CPhysCollide *GetCollide() const override { return m_pCollide; }
+
+	const char *GetName() const override { return m_bHasName ? m_Name.c_str() : nullptr; }
+
+	void BecomeTrigger() override;
+	void RemoveTrigger() override;
+	void BecomeHinged( int localAxis ) override;
+	void RemoveHinged() override;
+
+	IPhysicsFrictionSnapshot *CreateFrictionSnapshot() override;
+	void DestroyFrictionSnapshot( IPhysicsFrictionSnapshot *pSnapshot ) override;
+
+	void OutputDebugInfo() const override;
+
+	void WriteRecord( vphysics_save_cphysicsobject_t &record ) const;
+	void MoveToEnvironment( CPhysicsEnvironment *pDestination, const vphysics_save_cphysicsobject_t &record, void *pGameData );
+
+	void SetShadowController( IPhysicsShadowController *pShadow ) { m_pShadow = pShadow; }
+
+	void SetVehicleController( CPhysicsVehicleController *pController ) { m_pVehicleController = pController; }
+
+	void SetCarWheel() { m_bCarWheel = true; }
+
+	void SetCarBody() { m_bCarBody = true; }
+
+	bool IsCarCore() const { return m_bCarWheel || m_bCarBody; }
+
+	float GetRestRadius() const { return m_flRestRadius; }
+
+	float GetRadiusDeviation() const { return m_flRadiusDeviation; }
+
+	void SetTouchedDynamic() { m_bHasTouchedDynamic = true; }
+
+	void ClearAsleepSinceCreation() { m_bAsleepSinceCreation = false; }
+
+	b3BodyId GetBody() const { return m_Body; }
+
+	uint32_t GetId() const { return m_nId; }
+
+	IPhysicsFluidController *GetFluidController() const { return m_pFluidController; }
+
+	bool FindFilterDecision( const CPhysicsObject *pPartner, bool &bCollide ) const;
+	void StoreFilterDecision( CPhysicsObject *pPartner, bool bCollide );
+	void ClearFilterDecisions();
+
+	bool HasFilterBounds() const { return m_bHasFilterBounds; }
+
+	const b3AABB &GetFilterBounds() const { return m_FilterBounds; }
+
+	void SetFilterBounds( const b3AABB &bounds )
+	{
+		m_FilterBounds = bounds;
+		m_bHasFilterBounds = true;
+	}
+
+	void ResetShapeProxies();
+	void UpdateWorldMaterials();
+
+	void CapturePreStepVelocity( uint32_t nStepCount );
+
+	void SetReportPreStepVelocity( bool bReport ) { m_bReportPreStepVelocity = bReport; }
+
+	bool IsReportingPreStepVelocity() const { return m_bReportPreStepVelocity; }
+
+	void SetReportedImpactVelocity( b3Vec3 velocity, b3Vec3 angularVelocity );
+
+	void ClearReportedImpactVelocity()
+	{
+		m_bReportImpactVelocity = false;
+		m_bReportImpactAngularVelocity = false;
+	}
+
+	bool IsReportingImpactVelocity() const { return m_bReportImpactVelocity || m_bReportImpactAngularVelocity; }
+
+	b3Vec3 GetReportedTotalVelocity() const { return b3Add( GetReportedVelocity(), m_PendingVelocity ); }
+
+	b3Vec3 GetReportedTotalAngularVelocity() const { return b3Add( GetReportedAngularVelocity(), m_PendingAngularVelocity ); }
+
+	int GetImpactCount( uint32_t nStep ) const { return m_nImpactStep == nStep ? m_nImpactCount : 0; }
+
+	bool IsImpactFrozen( uint32_t nStep ) const { return m_nImpactStep == nStep && m_bImpactFrozen; }
+
+	void SetImpactState( uint32_t nStep, int nCount, bool bFrozen )
+	{
+		m_nImpactStep = nStep;
+		m_nImpactCount = nCount;
+		m_bImpactFrozen = bFrozen;
+	}
+
+	Vector GetPreStepVelocityAtPoint( const Vector &worldPosition ) const;
+
+	b3Quat GetPreStepRotation() const;
+
+	CPhysicsEnvironment *GetEnvironment() const { return m_pEnvironment; }
+
+	float GetIVPSphereRadius() const { return m_flSphereRadius; }
+
+	SleepState_t GetSleepState() const { return m_nSleepState; }
+
+	void SetSleepState( SleepState_t nState ) { m_nSleepState = nState; }
+
+	void NotifySleep( const b3Transform &transform );
+	SleepState_t NotifyWake();
+	void ResetClock( double flLastStepTime );
+
+	double GetLastStepTime() const { return m_flLastStepTime; }
+
+	RestState_t GetRestState() const { return m_nRestState; }
+
+	bool IsRestFast() const { return m_bRestFast; }
+
+	void SetRestFast( bool bFast ) { m_bRestFast = bFast; }
+
+	uint32_t GetReviveSequence() const { return m_nReviveSequence; }
+
+	uint32_t GetUnitStamp() const { return m_nUnitStamp; }
+
+	void SetUnitStamp( uint32_t nStamp ) { m_nUnitStamp = nStamp; }
+
+	void Revive( double flTime, uint32_t nSequence );
+	void ResetRestTimers( double flTime );
+	RestState_t CheckRest( double flTime, bool bInStep );
+	bool IsReadyToRest( double flTime ) const;
+	void PrepareForcedRest( double flTime );
+	void Freeze( bool bInStep );
+
+	bool IsQueuedAsWoken() const { return m_bQueuedAsWoken; }
+
+	void SetQueuedAsWoken( bool bQueued ) { m_bQueuedAsWoken = bQueued; }
+
+	unsigned short GetActiveIndex() const { return m_nActiveIndex; }
+
+	void SetActiveIndex( unsigned short nIndex ) { m_nActiveIndex = nIndex; }
+
+	void RebuildCoreMatrix( double flTime );
+	void UpdateTransform( const b3Transform &transform );
+	void ApplyPendingVelocity();
+	void FlushVelocity();
+	void ApplyImpulse( DoubleVec3_t worldPosition, b3Vec3 impulse );
+	void ApplyDirectImpulse( DoubleVec3_t worldPosition, b3Vec3 impulse );
+	void AddPendingAngularVelocity( b3Vec3 change );
+	void ApplyGravity( float flTimestep, DoubleVec3_t gravity, bool bWorldGravity );
+	void ApplyDrag( float flTimestep, float flAirDensity );
+	void ClampStepVelocity();
+	void UpdateFastRotation();
+	void UpdateFastMotion( float flTimestep );
+	void UpdateBullet( float flTimestep );
+
+	void AttachController( IController *pController );
+	void DetachController( IController *pController );
+	void AttachConstraint( CPhysicsConstraint *pConstraint );
+	void DetachConstraint( CPhysicsConstraint *pConstraint );
+	void AttachSpring( CPhysicsSpring *pSpring );
+	void DetachSpring( CPhysicsSpring *pSpring );
+
+	const std::vector<CPhysicsConstraint *> &GetConstraints() const { return m_Constraints; }
+
+	void QueueStiffnessUpdate();
+
+	void ClearStiffnessQueued() { m_bStiffnessQueued = false; }
+
+	uint32_t GetStiffnessPass() const { return m_nStiffnessPass; }
+
+	void SetStiffnessPass( uint32_t nPass ) { m_nStiffnessPass = nPass; }
+
+	float GetStiffnessScale() const { return m_flStiffnessScale; }
+
+	void SetStiffnessScale( float flScale ) { m_flStiffnessScale = flScale; }
+
+	std::vector<uint64_t> &GetContactKeys() { return m_ContactKeys; }
+
+	const std::vector<uint64_t> &GetContactKeys() const { return m_ContactKeys; }
+
+	FrictionContact_t *GetFrictionHead() const { return m_pFrictionHead; }
+
+	bool IsBullet() const { return m_bBullet; }
+
+	float GetFastDistance() const { return m_flFastDistance; }
+
+	float GetMaxExtent() const { return m_flMaxExtent; }
+
+	void SetFrictionHead( FrictionContact_t *pFriction ) { m_pFrictionHead = pFriction; }
+
+	uint32_t GetPlacedStep() const { return m_nPlacedStep; }
+
+	void SetPlacedStep( uint32_t nStep ) { m_nPlacedStep = nStep; }
+
+	void ResetControllerCursor( uint32_t nStep )
+	{
+		m_nControllerCursor = static_cast<int>( m_ControllerOrder.size() ) - 1;
+		m_nControllerStep = nStep;
+	}
+
+	uint32_t GetControllerStep() const { return m_nControllerStep; }
+
+	int GetHighestControllerPriority() const;
+
+	void RunControllers( float flTimestep, int nPriorityFloor );
+
+	struct ShadowControl_t
+	{
+		DoubleVec3_t m_TargetPosition;
+		DoubleQuat_t m_TargetRotation;
+		float m_flMaxSpeed;
+		float m_flMaxDampSpeed;
+		float m_flMaxAngular;
+		float m_flMaxDampAngular;
+		float m_flDampFactor;
+		float m_flTeleportDistance;
+		DoubleVec3_t m_LastPosition;
+		b3Vec3 m_LastImpulse;
+	};
+
+	void ApplyShadowControl( ShadowControl_t &control, float flSecondsToArrival, float flTimestep );
+	void GetPose( double flTime, DoubleMatrix3_t &rotation, DoubleVec3_t &origin ) const;
+	void MoveTo( DoubleVec3_t origin, DoubleQuat_t rotation, bool isTeleport );
+	void StepUp( float height );
+
+	DoubleQuat_t GetNextRotation() const { return m_NextRotation; }
+
+	DoubleQuat_t GetRotationAt( double flTime ) const;
+
+	float GetLastStepMotion() const { return m_flLastStepMotion; }
+
+	const DoubleMatrix3_t &GetCoreRotation() const { return m_CoreRotation; }
+
+	DoubleVec3_t GetCorePosition() const { return m_CorePosition; }
+
+	DoubleVec3_t GetCoreOrigin() const;
+	b3Vec3 GetCoreVelocity() const;
+	void SetCoreVelocity( b3Vec3 velocity );
+	b3Vec3 GetCoreAngularVelocity() const;
+	void SetCoreAngularVelocity( b3Vec3 angular );
+	b3Vec3 GetCoreInverseInertia() const;
+	b3Vec3 IVPToCore( b3Vec3 worldIVP ) const;
+	b3Vec3 CoreToIVP( b3Vec3 local ) const;
+	b3Vec3 GetCoreSurfaceVelocity( b3Vec3 localPoint ) const;
+	DoubleVec3_t TransformCorePoint( b3Vec3 localPoint ) const;
+
+	b3Vec3 GetPendingVelocity() const { return m_PendingVelocity; }
+
+	void SetPendingVelocity( b3Vec3 velocity );
+
+	b3Vec3 GetPendingAngularVelocity() const { return m_PendingAngularVelocity; }
+
+	void SetPendingAngularVelocity( b3Vec3 angular );
+
+	b3Vec3 GetCoreImplicitVelocity() const { return m_ImplicitVelocity; }
+
+	b3Vec3 GetShift() const { return m_Shift; }
+
+	b3Vec3 GetReportedVelocity() const;
+	b3Vec3 GetReportedAngularVelocity() const;
+
+	void ClampVelocity( bool bExemptShadow );
+	void ChangeMass( float mass );
+
+	float GetRotDamping() const { return m_flRotDamping; }
+
+	void SetRotDamping( float flRotDamping ) { m_flRotDamping = flRotDamping; }
+
+	void SetFluidController( IPhysicsFluidController *pController ) { m_pFluidController = pController; }
 
 private:
-	// NOTE: Local to vphysics, used to save/restore shadow controller
-	void			RestoreShadowController( IPhysicsShadowController *pShadowController );
-	friend bool		RestorePhysicsObject( const physrestoreparams_t &params, CPhysicsObject **ppObject );
+	CPhysicsObject( CPhysicsEnvironment *pEnvironment, const objectparams_t &params, bool isStatic );
 
-	bool			IsControlling( const IVP_Controller *pController ) const;
-	float			GetVolume() const;
-	void			SetVolume( float volume );
-	
-	// the mass has changed, recompute the drag information
-	void			RecomputeDragBases();
+	void Initialize( const objectparams_t &params, int materialIndex, DoubleVec3_t origin, DoubleQuat_t rotation, b3Vec3 massCenter, float flVolume );
+	void InitializeFromRecord( const objectparams_t &params, const vphysics_save_cphysicsobject_t &record, void *pGameData );
+	void InitializePose( DoubleVec3_t origin, DoubleQuat_t rotation, b3Vec3 massCenter );
+	void ComputeRestRadius( b3Vec3 massCenter );
+	void SetContactGravity( bool bContactGravity );
+	double GetRotationDistance( DoubleQuat_t a, DoubleQuat_t b ) const;
+	void GetRestPose( bool bInStep, DoubleVec3_t &position, DoubleQuat_t &nextRotation, DoubleQuat_t &lastRotation ) const;
+	RestState_t EvaluateRest( double flTime, bool bInStep, bool &bMoved, bool &bCoarseMoved ) const;
+	DoubleVec3_t GetCorePositionAt( double flTime ) const;
+	b3Transform GetBodyTransform() const;
+	bool HasController( const IController *pController ) const;
+	void InvalidateVelocityCache();
+	void QueueVelocityFlush();
+	float GetLinearDrag( b3Vec3 coreDirection ) const;
+	float GetAngularDrag( b3Vec3 coreAxis ) const;
+	b3Vec3 GetCoreOffset( const Vector &worldPosition ) const;
+	b3Vec3 GetBodyAngularVelocity( b3Vec3 coreAngular ) const;
+	void ComputeMassProperties( const objectparams_t &params, b3Vec3 massCenter, b3Vec3 unitInertia );
+	bool IsSolverIsolated() const;
+	void CreateShapes( bool bSensor );
+	b3Filter GetShapeFilter( bool bSensor ) const;
+	void UpdateShapeFilters( bool bInvokeContacts );
+	void DestroyShapes();
+	void SetVolume( float volume );
+	void ComputeDragBases();
+	void UpdateInverseMass();
+	void UpdateMassData();
+	void ApplyMassData();
+	void QueuePendingVelocity();
 
-	void			ClampVelocity();
+	CPhysicsEnvironment *m_pEnvironment;
+	b3BodyId m_Body = b3_nullBodyId;
+	uint32_t m_nId = 0;
+	uint32_t m_nPlacedStep = 0;
+	b3AABB m_FilterBounds = {};
+	std::vector<IController *> m_Controllers;
+	std::vector<IController *> m_ControllerOrder;
+	std::vector<CPhysicsConstraint *> m_Constraints;
+	std::vector<CPhysicsSpring *> m_Springs;
+	std::vector<uint64_t> m_ContactKeys;
+	FrictionContact_t *m_pFrictionHead = nullptr;
+	b3Vec3 m_PreStepVelocity = b3Vec3_zero;
+	b3Vec3 m_PreStepAngularVelocity = b3Vec3_zero;
+	b3Quat m_PreStepRotation = b3Quat_identity;
+	b3Vec3 m_ImpactVelocity = b3Vec3_zero;
+	b3Vec3 m_ImpactAngularVelocity = b3Vec3_zero;
+	float m_flFastDistance = 0.0f;
+	float m_flStiffnessScale = 1.0f;
+	uint32_t m_nStiffnessPass = 0;
+	float m_flMaxExtent = 0.0f;
+	uint32_t m_nPreStepCount = 0;
+	int m_nControllerCursor = -1;
+	uint32_t m_nControllerStep = UINT32_MAX;
+	uint32_t m_nImpactStep = UINT32_MAX;
+	int m_nImpactCount = 0;
+	const CPhysCollide *m_pCollide = nullptr;
+	void *m_pGameData = nullptr;
+	IPhysicsShadowController *m_pShadow = nullptr;
+	IPhysicsFluidController *m_pFluidController = nullptr;
+	CPhysicsVehicleController *m_pVehicleController = nullptr;
+	std::string m_Name;
 
-	// NOTE: If m_pGameData is not the first member, the constructor debug code must be modified
-	void			*m_pGameData;
-	IVP_Real_Object	*m_pObject;
-	const CPhysCollide *m_pCollide;
-	IPhysicsShadowController	*m_pShadow;
+	b3Vec3 m_PendingVelocity = b3Vec3_zero;
+	b3Vec3 m_PendingAngularVelocity = b3Vec3_zero;
+	b3Vec3 m_CoreVelocity = b3Vec3_zero;
+	b3Vec3 m_CoreAngularVelocity = b3Vec3_zero;
 
-	Vector			m_dragBasis;
-	Vector			m_angDragBasis;
+	DoubleVec3_t m_CorePosition = {};
+	DoubleMatrix3_t m_CoreRotation = {};
+	DoubleQuat_t m_LastRotation = { 0, 0, 0, 1 };
+	DoubleQuat_t m_NextRotation = { 0, 0, 0, 1 };
+	b3Vec3 m_ImplicitVelocity = b3Vec3_zero;
+	b3Vec3 m_Shift = b3Vec3_zero;
+	double m_flLastStepTime = 0.0;
+	float m_flInverseStepInterval = 0.0f;
 
-	// these 5 should pack into a short
-	// pack new bools here
-	bool			m_shadowTempGravityDisable : 5;
-	bool			m_hasTouchedDynamic : 1;
-	bool			m_asleepSinceCreation : 1;
-	bool			m_forceSilentDelete : 1;
-	unsigned char	m_sleepState : 2;
-	unsigned char	m_hingedAxis : 3;
-	unsigned char	m_collideType : 3;
-	unsigned short	m_gameIndex;
+	float m_flMass = 0.0f;
+	float m_flInvMass = 0.0f;
+	Vector m_Inertia = Vector( 0.0f, 0.0f, 0.0f );
+	Vector m_InvInertia = Vector( 0.0f, 0.0f, 0.0f );
+	Vector m_MassCenter = Vector( 0.0f, 0.0f, 0.0f );
+	float m_flSpeedDamping = 0.0f;
+	float m_flRotDamping = 0.0f;
 
-private:
-	unsigned short	m_materialIndex;
-	unsigned short	m_activeIndex;
+	float m_LinearDragBasis[3] = {};
+	float m_AngularDragBasis[3] = {};
+	float m_flDragCoefficient = 0.0f;
+	float m_flAngularDragCoefficient = 0.0f;
 
-	unsigned short	m_callbacks;
-	unsigned short	m_gameFlags;
-	unsigned int	m_contentsMask;
-	
-	float			m_volume;
-	float			m_buoyancyRatio;
-	float			m_dragCoefficient;
-	float			m_angDragCoefficient;
+	float m_flVolume = 0.0f;
+	float m_flBuoyancyRatio = 0.0f;
+	float m_flSphereRadius = 0.0f;
 
-	friend CPhysicsObject *CreatePhysicsObject( CPhysicsEnvironment *pEnvironment, const CPhysCollide *pCollisionModel, int materialIndex, const Vector &position, const QAngle& angles, objectparams_t *pParams, bool isStatic );
-	friend bool CPhysicsEnvironment::TransferObject( IPhysicsObject *pObject, IPhysicsEnvironment *pDestinationEnvironment ); //need direct access to m_pShadow for Portal mod's physics object transfer system
+	unsigned int m_nContents = CONTENTS_SOLID;
+	int m_nHingedAxis = -1;
+	unsigned short m_nMaterialIndex = 0;
+	unsigned short m_nGameIndex = 0;
+	unsigned short m_nGameFlags = 0;
+	unsigned short m_nCallbackFlags = 0;
+	unsigned short m_nActiveIndex = 0xFFFF;
+	RestState_t m_nRestState = REST_FROZEN;
+	uint32_t m_nReviveSequence = 0;
+	uint32_t m_nUnitStamp = 0;
+	DoubleVec3_t m_PreviousCorePosition = {};
+	DoubleQuat_t m_PreviousRotation = { 0, 0, 0, 1 };
+	DoubleVec3_t m_FineRestPosition = {};
+	DoubleQuat_t m_FineRestRotation = {};
+	DoubleVec3_t m_CoarseRestPosition = {};
+	DoubleQuat_t m_CoarseRestRotation = {};
+	double m_flFineRestTime = 0.0;
+	double m_flCoarseRestTime = 0.0;
+	float m_flRestRadius = 0.0f;
+	float m_flRadiusDeviation = 0.0f;
+	float m_flLastStepMotion = 0.0f;
+	SleepState_t m_nSleepState = ASLEEP;
+
+	bool m_bStatic = false;
+	bool m_bMotionEnabled = true;
+	bool m_bCollisionEnabled = false;
+	bool m_bTrigger = false;
+	bool m_bShadowTempGravityDisable = false;
+	bool m_bPendingVelocity = false;
+	bool m_bVelocityFlushQueued = false;
+	bool m_bStiffnessQueued = false;
+	bool m_bQueuedAsWoken = false;
+	bool m_bHasFilterBounds = false;
+	bool m_bCoreVelocityValid = false;
+	bool m_bCoreAngularVelocityValid = false;
+	bool m_bNoShift = true;
+	bool m_bReportPreStepVelocity = false;
+	bool m_bPreStepVelocityValid = true;
+	bool m_bPreStepAngularVelocityValid = true;
+	bool m_bAsleepSinceCreation = false;
+	bool m_bHasName = false;
+	bool m_bHasTouchedDynamic = false;
+	bool m_bCarWheel = false;
+	bool m_bCarBody = false;
+	bool m_bReportImpactVelocity = false;
+	bool m_bReportImpactAngularVelocity = false;
+	bool m_bImpactFrozen = false;
+	bool m_bGravityApplied = false;
+	bool m_bContactGravity = false;
+	bool m_bRestFast = false;
+	bool m_bFastMotion = false;
+	bool m_bBullet = false;
 };
-
-// If you haven't ever touched a dynamic object, there's no need to search for contacting objects to 
-// wakeup when you are deleted.  So cache a bit here when contacts are generated
-inline bool CPhysicsObject::HasTouchedDynamic()
-{
-	return m_hasTouchedDynamic;
-}
-
-inline void CPhysicsObject::SetTouchedDynamic()
-{
-	m_hasTouchedDynamic = true;
-}
-
-extern CPhysicsObject *CreatePhysicsObject( CPhysicsEnvironment *pEnvironment, const CPhysCollide *pCollisionModel, int materialIndex, const Vector &position, const QAngle &angles, objectparams_t *pParams, bool isStatic );
-extern CPhysicsObject *CreatePhysicsSphere( CPhysicsEnvironment *pEnvironment, float radius, int materialIndex, const Vector &position, const QAngle &angles, objectparams_t *pParams, bool isStatic );
-extern void PostRestorePhysicsObject();
-extern IPhysicsObject *CreateObjectFromBuffer( CPhysicsEnvironment *pEnvironment, void *pGameData, unsigned char *pBuffer, unsigned int bufferSize, bool enableCollisions );
-extern IPhysicsObject *CreateObjectFromBuffer_UseExistingMemory( CPhysicsEnvironment *pEnvironment, void *pGameData, unsigned char *pBuffer, unsigned int bufferSize, CPhysicsObject *pExistingMemory );
-
-#endif // PHYSICS_OBJECT_H

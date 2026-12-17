@@ -9,10 +9,10 @@
 #include "physics_friction.h"
 #include "vphysics/friction.h"
 
-#include "ivp_mindist.hxx"
-#include "ivp_mindist_intern.hxx"
-#include "ivp_listener_collision.hxx"
-#include "ivp_friction.hxx"
+// #include "ivp_mindist.hxx"
+// #include "ivp_mindist_intern.hxx"
+// #include "ivp_listener_collision.hxx"
+// #include "ivp_friction.hxx"
 
 
 // memdbgon must be the last include file in a .cpp file!!!

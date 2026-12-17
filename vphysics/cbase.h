@@ -13,7 +13,7 @@
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
 #include "utlvector.h"
-#include "convert.h"
+#include "conversion.h"
 #include "commonmacros.h"
 
 // vphysics
@@ -25,8 +25,8 @@
 #include "physics_object.h"
 
 // ivp
-#include "ivp_physics.hxx"
-#include "ivp_core.hxx"
-#include "ivp_templates.hxx"
+// #include "ivp_physics.hxx"
+// #include "ivp_core.hxx"
+// #include "ivp_templates.hxx"
 
 // havok

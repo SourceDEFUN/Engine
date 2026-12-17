@@ -20,7 +20,7 @@ extern void DestroyPlayerController( IPhysicsPlayerController *pController );
 
 extern void ComputeController( IVP_U_Float_Point &currentSpeed, const IVP_U_Float_Point &delta, const IVP_U_Float_Point &maxSpeed, float scaleDelta, float damping );
 
-#include "ivp_physics.hxx"
+// #include "ivp_physics.hxx"
 
 struct shadowcontrol_params_t
 {

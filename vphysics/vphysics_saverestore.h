@@ -1,119 +1,199 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
-//
-// Purpose:
-//
-// $NoKeywords: $
-//=============================================================================//
-
-#ifndef VPHYSICS_SAVERESTORE_H
-#define VPHYSICS_SAVERESTORE_H
-
-#if defined( _WIN32 )
 #pragma once
-#endif
-
 
 #include "datamap.h"
-#include "utlmap.h"
-#include "isaverestore.h"
-#include "utlvector.h"
+#include "vphysics_interface.h"
+#include "vphysics/constraints.h"
+#include "vphysics/vehicles.h"
+#include "tier0/valve_minmax_off.h"
 
+#include <vector>
 
-//-------------------------------------
+class CPhysCollide;
 
-class ISave;
-class IRestore;
-
-class CPhysicsObject;
-class CPhysicsFluidController;
-class CPhysicsSpring;
-class CPhysicsConstraint;
-class CPhysicsConstraintGroup;
-class CShadowController;
-class CPlayerController;
-class CPhysicsMotionController;
-class CVehicleController;
-struct physsaveparams_t;
-struct physrestoreparams_t;
-class ISaveRestoreOps;
-
-//-----------------------------------------------------------------------------
-// Purpose: Fixes up pointers beteween vphysics objects
-//-----------------------------------------------------------------------------
-
-class CVPhysPtrSaveRestoreOps : public CDefSaveRestoreOps
+struct vphysics_save_cphysicsobject_t
 {
-public:
-	CVPhysPtrSaveRestoreOps();
-	void Save( const SaveRestoreFieldInfo_t &fieldInfo, ISave *pSave );
-	void PreRestore();
-	void PostRestore();
-	void Restore( const SaveRestoreFieldInfo_t &fieldInfo, IRestore *pRestore );
+	const CPhysCollide *pCollide;
+	const char *pName;
+	float sphereRadius;
+	bool isStatic;
+	bool collisionEnabled;
+	bool gravityEnabled;
+	bool dragEnabled;
+	bool motionEnabled;
+	bool isAsleep;
+	bool isTrigger;
+	bool asleepSinceCreation;
+	bool hasTouchedDynamic;
+	bool hasShadowController;
+	short collideType;
+	short gameIndex;
+	int hingeAxis;
+	int materialIndex;
+	float mass;
+	Vector rotInertia;
+	float speedDamping;
+	float rotSpeedDamping;
+	Vector massCenterOverride;
+	int callbacks;
+	int gameFlags;
+	int contentsMask;
+	float volume;
+	float dragCoefficient;
+	float angDragCoefficient;
+	IPhysicsShadowController *pShadow;
+	Vector origin;
+	QAngle angles;
+	Vector velocity;
+	AngularImpulse angVelocity;
+
+	DECLARE_SIMPLE_DATADESC();
 };
 
-extern CVPhysPtrSaveRestoreOps g_VPhysPtrSaveRestoreOps;
-
-#define DEFINE_VPHYSPTR(name) \
-	{ FIELD_CUSTOM, #name, { offsetof(classNameTypedef,name), 0 }, 1, FTYPEDESC_SAVE, NULL, &g_VPhysPtrSaveRestoreOps, NULL }
-
-#define DEFINE_VPHYSPTR_ARRAY(name,count) \
-	{ FIELD_CUSTOM, #name, { offsetof(classNameTypedef,name), 0 }, count, FTYPEDESC_SAVE, NULL, &g_VPhysPtrSaveRestoreOps, NULL }
-
-
-//-----------------------------------------------------------------------------
-
-class CVPhysPtrUtlVectorSaveRestoreOps : public CVPhysPtrSaveRestoreOps
+struct vphysics_save_shadowcontrolparams_t
 {
-public:
-	void Save( const SaveRestoreFieldInfo_t &fieldInfo, ISave *pSave );
-	void Restore( const SaveRestoreFieldInfo_t &fieldInfo, IRestore *pRestore );
+	Vector targetPosition;
+	QAngle targetRotation;
+	float maxAngular;
+	float maxDampAngular;
+	float maxSpeed;
+	float maxDampSpeed;
+	float dampFactor;
+	float teleportDistance;
 
-private:
-	typedef CUtlVector<intp> VPhysPtrVector;
+	DECLARE_SIMPLE_DATADESC();
 };
 
-extern CVPhysPtrUtlVectorSaveRestoreOps g_VPhysPtrUtlVectorSaveRestoreOps;
+struct vphysics_save_cshadowcontroller_t
+{
+	IPhysicsObject *pObject;
+	float secondsToArrival;
 
-#define DEFINE_VPHYSPTR_UTLVECTOR(name) \
-	{ FIELD_CUSTOM, #name, { offsetof(classNameTypedef,name), 0 }, 1, FTYPEDESC_SAVE, NULL, &g_VPhysPtrUtlVectorSaveRestoreOps, NULL }
+	struct
+	{
+		float k[3];
+	} saveRot, savedRI, currentSpeed;
 
+	float savedMass;
+	int savedMaterial;
+	int savedFlags;
+	bool enable;
+	bool allowPhysicsMovement;
+	bool allowPhysicsRotation;
+	bool isPhysicallyControlled;
+	vphysics_save_shadowcontrolparams_t shadowParams;
 
-//-----------------------------------------------------------------------------
+	DECLARE_SIMPLE_DATADESC();
+};
 
-typedef bool (*PhysSaveFunc_t)( const physsaveparams_t &params, void *pCastedObject ); // second parameter for convenience
-typedef bool (*PhysRestoreFunc_t)( const physrestoreparams_t &params, void **ppCastedObject );
+struct vphysics_save_cphysicsspring_t
+{
+	float constant;
+	float naturalLength;
+	float damping;
+	float relativeDamping;
+	Vector startPosition;
+	Vector endPosition;
+	bool useLocalPositions;
+	bool onlyStretch;
+	IPhysicsObject *pObjStart;
+	IPhysicsObject *pObjEnd;
 
-bool SavePhysicsObject( const physsaveparams_t &params, CPhysicsObject *pObject );
-bool RestorePhysicsObject( const physrestoreparams_t &params, CPhysicsObject **ppObject );
+	DECLARE_SIMPLE_DATADESC();
+};
 
-bool SavePhysicsFluidController( const physsaveparams_t &params, CPhysicsFluidController *pFluidObject );
-bool RestorePhysicsFluidController( const physrestoreparams_t &params, CPhysicsFluidController **ppFluidObject );
+struct vphysics_save_cphysicsconstraintgroup_t
+{
+	int additionalIterations;
+	int minErrorTicks;
+	float errorTolerance;
+	bool isActive;
 
-bool SavePhysicsSpring( const physsaveparams_t &params, CPhysicsSpring *pSpring );
-bool RestorePhysicsSpring( const physrestoreparams_t &params, CPhysicsSpring **ppSpring );
+	DECLARE_SIMPLE_DATADESC();
+};
 
-bool SavePhysicsConstraint( const physsaveparams_t &params, CPhysicsConstraint *pConstraint );
-bool RestorePhysicsConstraint( const physrestoreparams_t &params, CPhysicsConstraint **ppConstraint );
+struct vphysics_save_motioncontroller_t
+{
+	std::vector<IPhysicsObject *> m_objectList;
+	int m_nPriority = 0;
 
-bool SavePhysicsConstraintGroup( const physsaveparams_t &params, CPhysicsConstraintGroup *pConstraintGroup );
-bool RestorePhysicsConstraintGroup( const physrestoreparams_t &params, CPhysicsConstraintGroup **ppConstraintGroup );
-void PostRestorePhysicsConstraintGroup();
+	DECLARE_SIMPLE_DATADESC();
+};
 
-bool SavePhysicsShadowController( const physsaveparams_t &params, IPhysicsShadowController *pShadowController );
-bool RestorePhysicsShadowController( const physrestoreparams_t &params, IPhysicsShadowController **ppShadowController );
-bool RestorePhysicsShadowControllerInternal( const physrestoreparams_t &params, IPhysicsShadowController **ppShadowController, CPhysicsObject *pObject );
+struct vphysics_save_cphysicsconstraint_t
+{
+	int constraintType;
+	IPhysicsConstraintGroup *pGroup;
+	IPhysicsObject *pObjReference;
+	IPhysicsObject *pObjAttached;
 
-bool SavePhysicsPlayerController( const physsaveparams_t &params, CPlayerController *pPlayerController );
-bool RestorePhysicsPlayerController( const physrestoreparams_t &params, CPlayerController **ppPlayerController );
+	DECLARE_SIMPLE_DATADESC();
+};
 
-bool SavePhysicsMotionController( const physsaveparams_t &params, IPhysicsMotionController *pMotionController );
-bool RestorePhysicsMotionController( const physrestoreparams_t &params, IPhysicsMotionController **ppMotionController );
+struct vphysics_save_constraintbreakable_t : public constraint_breakableparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
 
-bool SavePhysicsVehicleController( const physsaveparams_t &params, CVehicleController *pVehicleController );
-bool RestorePhysicsVehicleController( const physrestoreparams_t &params, CVehicleController **ppVehicleController );
+struct vphysics_save_constraintaxislimit_t : public constraint_axislimit_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
 
-//-----------------------------------------------------------------------------
+struct vphysics_save_constrainthinge_t : public constraint_hingeparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
 
-ISaveRestoreOps* MaterialIndexDataOps();
+struct vphysics_save_constraintfixed_t : public constraint_fixedparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
 
-#endif // VPHYSICS_SAVERESTORE_H
+struct vphysics_save_constraintballsocket_t : public constraint_ballsocketparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
+
+struct vphysics_save_constraintsliding_t : public constraint_slidingparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
+
+struct vphysics_save_constraintpulley_t : public constraint_pulleyparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
+
+struct vphysics_save_constraintlength_t : public constraint_lengthparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};
+
+struct vphysics_save_cvehiclecontroller_t
+{
+	IPhysicsObject *m_pCarBody;
+	int m_wheelCount;
+	vehicleparams_t m_vehicleData;
+	vehicle_operatingparams_t m_currentState;
+	float m_bodyMass;
+	float m_totalWheelMass;
+	float m_gravityLength;
+	float m_torqueScale;
+	IPhysicsObject *m_pWheels[VEHICLE_MAX_WHEEL_COUNT];
+	Vector m_wheelPosition_Bs[VEHICLE_MAX_WHEEL_COUNT];
+	Vector m_tracePosition_Bs[VEHICLE_MAX_WHEEL_COUNT];
+	int m_vehicleFlags;
+	int m_nTireType;
+	int m_nVehicleType;
+	bool m_bTraceData;
+	bool m_bOccupied;
+	bool m_bEngineDisable;
+	float m_flVelocity[3];
+
+	DECLARE_SIMPLE_DATADESC();
+};
+
+struct vphysics_save_constraintragdoll_t : public constraint_ragdollparams_t
+{
+	DECLARE_SIMPLE_DATADESC();
+};

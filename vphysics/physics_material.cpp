@@ -8,7 +8,7 @@
 #include "cbase.h"
 #include "physics_vehicle.h"
 
-#include "ivp_material.hxx"
+// #include "ivp_material.hxx"
 #include <ctype.h>
 #include "utlsymbol.h"
 #include "tier1/strtools.h" 

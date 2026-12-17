@@ -13,11 +13,11 @@
 #include "vphysics/friction.h"
 
 // IsInContact
-#include "ivp_mindist.hxx"
-#include "ivp_mindist_intern.hxx"
-#include "ivp_core.hxx"
-#include "ivp_friction.hxx"
-#include "ivp_listener_object.hxx"
+// #include "ivp_mindist.hxx"
+// #include "ivp_mindist_intern.hxx"
+// #include "ivp_core.hxx"
+// #include "ivp_friction.hxx"
+// #include "ivp_listener_object.hxx"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

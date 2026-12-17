@@ -1,286 +1,211 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
-//
-// Purpose: 
-//
-// $NoKeywords: $
-//
-//=============================================================================//
-#include "cbase.h"
+#include "physics_spring.h"
 
-#include "ivp_actuator.hxx"
-#include "ivp_actuator_spring.hxx"
-#include "ivp_listener_object.hxx"
+#include "conversion.h"
+#include "physics_environment.h"
+#include "physics_object.h"
+#include "vphysics_saverestore.h"
 
-// memdbgon must be the last include file in a .cpp file!!!
-#include "tier0/memdbgon.h"
+#include "box3d/box3d.h"
 
-struct vphysics_save_cphysicsspring_t : public springparams_t
+#include <cmath>
+
+static constexpr float MIN_SPRING_LENGTH = 1e-10f;
+static constexpr float MIN_LENGTH_CHANGE = SOURCE_TO_IVP * 0.001f;
+static constexpr int INVERSE_LENGTH_REFINEMENTS = 5;
+
+CPhysicsSpring::CPhysicsSpring( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pStart, CPhysicsObject *pEnd, const springparams_t &params )
+: m_pEnvironment( pEnvironment )
+, m_pStart( pStart )
+, m_pEnd( pEnd )
+, m_flLength( params.naturalLength * SOURCE_TO_IVP )
+, m_flConstant( params.constant )
+, m_flDamping( params.damping )
+, m_flRelativeDamping( params.relativeDamping )
+, m_bOnlyStretch( params.onlyStretch )
 {
-	CPhysicsObject *pObjStart;
-	CPhysicsObject *pObjEnd;
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_cphysicsspring_t )
-	DEFINE_FIELD( constant,				FIELD_FLOAT ),
-	DEFINE_FIELD( naturalLength,		FIELD_FLOAT ),
-	DEFINE_FIELD( damping,				FIELD_FLOAT ),
-	DEFINE_FIELD( relativeDamping,		FIELD_FLOAT ),
-
-	// NOTE: These are stored as *relative* vectors, so we don't use FIELD_POSITION_VECTOR
-	DEFINE_FIELD( startPosition,		FIELD_VECTOR ),
-	DEFINE_FIELD( endPosition,			FIELD_VECTOR ),
-	DEFINE_FIELD( useLocalPositions,	FIELD_BOOLEAN ),
-	DEFINE_FIELD( onlyStretch,			FIELD_BOOLEAN ),
-
-	DEFINE_VPHYSPTR( pObjStart ),
-	DEFINE_VPHYSPTR( pObjEnd ),
-END_DATADESC()
-
-
-// BUGBUG: No way to delete a spring because springs get auto-deleted without notification
-// when an object they are attached to is deleted.
-// So there is no way to tell if the pointer is valid.
-class CPhysicsSpring : public IPhysicsSpring, public IVP_Listener_Object
-{
-public:
-	CPhysicsSpring( CPhysicsObject *pObjectStart, CPhysicsObject *pObjectEnd, IVP_Actuator_Spring *pSpring );
-	~CPhysicsSpring();
-
-	// IPhysicsSpring
-	void GetEndpoints( Vector* worldPositionStart, Vector* worldPositionEnd );
-	void SetSpringConstant( float flSpringContant);
-	void SetSpringDamping( float flSpringDamping);
-	void SetSpringLength( float flSpringLength);
-	IPhysicsObject *GetStartObject( void ) { return m_pObjStart; }
-	IPhysicsObject *GetEndObject( void ) { return m_pObjEnd; }
-
-	void AttachListener();
-	void DetachListener();
-
-	// Object listener
-    virtual void event_object_deleted( IVP_Event_Object *);
-    virtual void event_object_created( IVP_Event_Object *) {}
-    virtual void event_object_revived( IVP_Event_Object *) {}
-    virtual void event_object_frozen ( IVP_Event_Object *) {}
-	void WriteToTemplate( vphysics_save_cphysicsspring_t &params );
-
-private:
-
-	CPhysicsSpring( void );
-	IVP_Actuator_Spring		*m_pSpring;
-	CPhysicsObject			*m_pObjStart;
-	CPhysicsObject			*m_pObjEnd;
-};
-
-CPhysicsSpring::CPhysicsSpring( CPhysicsObject *pObjectStart, CPhysicsObject *pObjectEnd, IVP_Actuator_Spring *pSpring ) : m_pSpring(pSpring)
-{
-	m_pObjStart = pObjectStart;
-	m_pObjEnd = pObjectEnd;
-	AttachListener();
-}
-
-void CPhysicsSpring::AttachListener()
-{
-	if ( !(m_pObjStart->CallbackFlags() & CALLBACK_NEVER_DELETED) )
+	const Vector *const positions[2] = { &params.startPosition, &params.endPosition };
+	CPhysicsObject *const objects[2] = { pStart, pEnd };
+	for ( int i = 0; i < 2; ++i )
 	{
-		m_pObjStart->GetObject()->add_listener_object( this );
+		Vector local = *positions[i];
+		if ( !params.useLocalPositions )
+			objects[i]->WorldToLocal( &local, *positions[i] );
+
+		DoubleMatrix3_t rotation;
+		DoubleVec3_t origin;
+		objects[i]->GetPose( pEnvironment->GetCurrentTime(), rotation, origin );
+		const DoubleVec3_t world = Rotate( rotation, SourceToIVP( local ) ) + origin;
+		m_ObjectAnchors[i] = ToFloat( InverseRotate( rotation, world - origin ) );
+		m_CoreAnchors[i] = b3Add( m_ObjectAnchors[i], objects[i]->GetShift() );
 	}
 
-	if ( !(m_pObjEnd->CallbackFlags() & CALLBACK_NEVER_DELETED) )
+	pStart->AttachSpring( this );
+	if ( pEnd != pStart )
+		pEnd->AttachSpring( this );
+
+	if ( !pStart->IsStatic() )
+		pStart->AttachController( this );
+	if ( !pEnd->IsStatic() && pEnd != pStart )
+		pEnd->AttachController( this );
+
+	if ( pStart == pEnd || pStart->IsStatic() || pEnd->IsStatic() )
+		return;
+
+	b3FilterJointDef def = b3DefaultFilterJointDef();
+	def.base.bodyIdA = pStart->GetBody();
+	def.base.bodyIdB = pEnd->GetBody();
+	def.base.collideConnected = true;
+	m_Link = b3CreateFilterJoint( pEnvironment->GetWorld(), &def );
+	for ( CPhysicsObject *pObject : objects )
 	{
-		m_pObjEnd->GetObject()->add_listener_object( this );
+		if ( b3Body_IsAwake( pObject->GetBody() ) )
+			pEnvironment->NotifyWoken( pObject );
 	}
 }
 
 CPhysicsSpring::~CPhysicsSpring()
 {
-	if ( m_pSpring )
+	Detach();
+}
+
+void CPhysicsSpring::Detach()
+{
+	if ( !m_pStart )
+		return;
+
+	m_pStart->DetachController( this );
+	m_pEnd->DetachController( this );
+	if ( B3_IS_NON_NULL( m_Link ) )
+		b3DestroyJoint( m_Link, false );
+	m_Link = b3_nullJointId;
+
+	m_pStart->DetachSpring( this );
+	if ( m_pEnd != m_pStart )
+		m_pEnd->DetachSpring( this );
+	m_pStart = nullptr;
+	m_pEnd = nullptr;
+}
+
+void CPhysicsSpring::EnsureInSimulation() const
+{
+	for ( CPhysicsObject *pObject : { m_pStart, m_pEnd } )
 	{
-		delete m_pSpring;
-		DetachListener();
+		if ( !pObject->IsStatic() )
+			pObject->Wake();
 	}
 }
 
-void CPhysicsSpring::DetachListener()
+void CPhysicsSpring::GetEndpoints( Vector *worldPositionStart, Vector *worldPositionEnd )
 {
-	if ( !(m_pObjStart->CallbackFlags() & CALLBACK_NEVER_DELETED) )
-	{
-		m_pObjStart->GetObject()->remove_listener_object( this );
-	}
-
-	if ( !(m_pObjEnd->CallbackFlags() & CALLBACK_NEVER_DELETED) )
-	{
-		m_pObjEnd->GetObject()->remove_listener_object( this );
-	}
-
-	m_pObjStart = NULL;
-	m_pObjEnd = NULL;
-	m_pSpring = NULL;
-}
-
-void CPhysicsSpring::event_object_deleted( IVP_Event_Object * )
-{
-	// the spring is going to delete itself now, so NULL it.
-	DetachListener();
-}
-
-void CPhysicsSpring::GetEndpoints( Vector* worldPositionStart, Vector* worldPositionEnd )
-{
-	Vector localHL;
-
-	if ( !m_pSpring )
+	if ( !m_pStart )
 		return;
 
 	if ( worldPositionStart )
-	{
-		const IVP_Anchor *anchor = m_pSpring->get_actuator_anchor(0);
-		ConvertPositionToHL( anchor->object_pos, localHL );
-		m_pObjStart->LocalToWorld( worldPositionStart, localHL );
-	}
-
+		m_pStart->LocalToWorld( worldPositionStart, ToSource( IVPToSource( m_ObjectAnchors[0] ) ) );
 	if ( worldPositionEnd )
-	{
-		const IVP_Anchor *anchor = m_pSpring->get_actuator_anchor(1);
-		ConvertPositionToHL( anchor->object_pos, localHL );
-		m_pObjEnd->LocalToWorld( worldPositionEnd, localHL );
-	}
+		m_pEnd->LocalToWorld( worldPositionEnd, ToSource( IVPToSource( m_ObjectAnchors[1] ) ) );
 }
 
-void CPhysicsSpring::SetSpringConstant( float flSpringConstant )
+void CPhysicsSpring::SetSpringConstant( float flConstant )
 {
-	if ( m_pSpring )
-	{
-		float currentConstant = m_pSpring->get_constant();
-		if ( currentConstant != flSpringConstant )
-		{
-			m_pSpring->set_constant(flSpringConstant);
-		}
-	}
-}
-
-void CPhysicsSpring::SetSpringDamping( float flSpringDamping )
-{
-	if ( m_pSpring )
-	{
-		m_pSpring->set_damp(flSpringDamping);
-	}
-}
-
-
-
-void CPhysicsSpring::SetSpringLength( float flSpringLength )
-{
-	if ( m_pSpring )
-	{
-		float currentLengthIVP = m_pSpring->get_spring_length_zero_force();
-		float desiredLengthIVP = ConvertDistanceToIVP(flSpringLength);
-
-		// must change enough, or skip to keep objects sleeping
-		const float SPRING_LENGTH_EPSILON = 1e-3f;
-		if ( fabs(desiredLengthIVP-currentLengthIVP) < ConvertDistanceToIVP(SPRING_LENGTH_EPSILON)  )
-			return;
-
-		m_pSpring->set_len( desiredLengthIVP );
-	}
-}
-
-void CPhysicsSpring::WriteToTemplate( vphysics_save_cphysicsspring_t &params )
-{
-	if ( !m_pSpring )
-	{
-		memset(&params, 0, sizeof(params));
+	if ( !m_pStart || !std::islessgreater( flConstant, m_flConstant ) )
 		return;
-	}
-	params.constant = m_pSpring->get_constant();
-	params.naturalLength = ConvertDistanceToHL( m_pSpring->get_spring_length_zero_force() );
-	params.damping = m_pSpring->get_damp_factor();
-	params.relativeDamping = m_pSpring->get_rel_pos_damp();
 
-	const IVP_Anchor *anchor0 = m_pSpring->get_actuator_anchor(0);
-	ConvertPositionToHL( anchor0->object_pos, params.startPosition );
-	const IVP_Anchor *anchor1 = m_pSpring->get_actuator_anchor(1);
-	ConvertPositionToHL( anchor1->object_pos, params.endPosition );
-	params.useLocalPositions = true;
-
-	params.onlyStretch = m_pSpring->get_only_stretch() ? true : false;
-	params.pObjStart = m_pObjStart;
-	params.pObjEnd = m_pObjEnd;
+	m_flConstant = flConstant;
+	EnsureInSimulation();
 }
 
-
-IPhysicsSpring *CreateSpring( IVP_Environment *pEnvironment, CPhysicsObject *pObjectStart, CPhysicsObject *pObjectEnd, springparams_t *pParams )
+void CPhysicsSpring::SetSpringDamping( float flDamping )
 {
-	// fill in template
-	IVP_Template_Spring spring_template;
-	
-	spring_template.spring_values_are_relative=IVP_FALSE;
-	spring_template.spring_constant		= pParams->constant;
-	spring_template.spring_len			= ConvertDistanceToIVP( pParams->naturalLength );
-	spring_template.spring_damp			= pParams->damping;
-	spring_template.rel_pos_damp		= pParams->relativeDamping;
+	if ( !m_pStart )
+		return;
 
-	spring_template.spring_force_only_on_stretch = pParams->onlyStretch ? IVP_TRUE : IVP_FALSE;
-
-	// Create anchors for the objects
-	IVP_Template_Anchor anchorTemplateObjectStart, anchorTemplateObjectEnd;
-	// create spring
-
-	IVP_U_Float_Point ivpPosStart;
-	IVP_U_Float_Point ivpPosEnd;
-
-	if ( !pParams->useLocalPositions )
-	{
-		Vector local;
-		pObjectStart->WorldToLocal( &local, pParams->startPosition );
-		ConvertPositionToIVP( local, ivpPosStart );
-
-		pObjectEnd->WorldToLocal( &local, pParams->endPosition );
-		ConvertPositionToIVP( local, ivpPosEnd );
-	}
-	else
-	{
-		ConvertPositionToIVP( pParams->startPosition, ivpPosStart );
-		ConvertPositionToIVP( pParams->endPosition, ivpPosEnd );
-	}
-
-	anchorTemplateObjectStart.set_anchor_position_os( pObjectStart->GetObject(), &ivpPosStart );
-	anchorTemplateObjectEnd.set_anchor_position_os( pObjectEnd->GetObject(), &ivpPosEnd );
-
-	spring_template.anchors[0] = &anchorTemplateObjectStart;
-	spring_template.anchors[1] = &anchorTemplateObjectEnd;
-	IVP_Actuator_Spring *pSpring = pEnvironment->create_spring( &spring_template );
-
-	return new CPhysicsSpring( pObjectStart, pObjectEnd, pSpring );
+	m_flDamping = flDamping;
+	EnsureInSimulation();
 }
 
-
-bool SavePhysicsSpring( const physsaveparams_t &params, CPhysicsSpring *pSpring )
+void CPhysicsSpring::SetSpringLength( float flLength )
 {
-	vphysics_save_cphysicsspring_t springTemplate;
-	memset( &springTemplate, 0, sizeof(springTemplate) );
+	if ( !m_pStart )
+		return;
 
-	pSpring->WriteToTemplate( springTemplate );
-	params.pSave->WriteAll( &springTemplate );
-	return true;
+	const float flNewLength = flLength * SOURCE_TO_IVP;
+	if ( !( std::fabs( flNewLength - m_flLength ) >= MIN_LENGTH_CHANGE ) )
+		return;
+
+	m_flLength = flNewLength;
+	EnsureInSimulation();
 }
 
-bool RestorePhysicsSpring( const physrestoreparams_t &params, CPhysicsSpring **ppSpring )
+IPhysicsObject *CPhysicsSpring::GetStartObject()
 {
-	vphysics_save_cphysicsspring_t springTemplate;
-	memset( &springTemplate, 0, sizeof(springTemplate) );
-	params.pRestore->ReadAll( &springTemplate );
-	CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-	if ( springTemplate.pObjStart && springTemplate.pObjEnd )
-	{
-		*ppSpring = (CPhysicsSpring *)pEnvironment->CreateSpring( springTemplate.pObjStart, springTemplate.pObjEnd, &springTemplate );
-	}
-	else
-	{
-		DevMsg( "Failed to restore spring enpoints\n");
-		*ppSpring = NULL;
-	}
-
-	return true;
+	return m_pStart;
 }
 
+IPhysicsObject *CPhysicsSpring::GetEndObject()
+{
+	return m_pEnd;
+}
+
+b3Vec3 CPhysicsSpring::GetAnchorVelocity( const CPhysicsObject *pObject, int nAnchor ) const
+{
+	return pObject->IsMoveable() ? pObject->GetCoreSurfaceVelocity( m_CoreAnchors[nAnchor] ) : b3Vec3_zero;
+}
+
+void CPhysicsSpring::Simulate( CPhysicsObject *, float flTimestep )
+{
+	if ( m_nSimulatedStep == m_pEnvironment->GetStepCount() )
+		return;
+
+	m_nSimulatedStep = m_pEnvironment->GetStepCount();
+	const DoubleVec3_t start = m_pStart->TransformCorePoint( m_CoreAnchors[0] );
+	const DoubleVec3_t end = m_pEnd->TransformCorePoint( m_CoreAnchors[1] );
+	const b3Vec3 delta = ToFloat( start - end );
+	b3Vec3 direction = delta;
+	float flLength = 0.0f;
+	const double flLengthSquared = ( delta.x * delta.x + delta.y * delta.y ) + delta.z * delta.z;
+	if ( !( flLengthSquared < DOUBLE_RESOLUTION ) )
+	{
+		const double flInverse = ApproximateInverseSquareRoot( flLengthSquared, INVERSE_LENGTH_REFINEMENTS );
+		direction = Scale( delta, flInverse );
+		flLength = static_cast<float>( flInverse * flLengthSquared );
+	}
+
+	if ( flLength < MIN_SPRING_LENGTH || ( m_bOnlyStretch && !( flLength > m_flLength ) ) )
+		return;
+
+	const b3Vec3 relative = b3Sub( GetAnchorVelocity( m_pEnd, 1 ), GetAnchorVelocity( m_pStart, 0 ) );
+	const float flTension = ( flLength - m_flLength ) * m_flConstant;
+	const float flApproach = ( relative.x * direction.x + relative.y * direction.y ) + relative.z * direction.z;
+	const double flAxial = ( static_cast<double>( flTension ) - static_cast<double>( flApproach ) * static_cast<double>( m_flDamping ) ) * static_cast<double>( flTimestep );
+	const double flRelative = static_cast<double>( m_flRelativeDamping ) * static_cast<double>( -flTimestep );
+	const auto component = [&]( float flDirection, float flVelocity ) { return static_cast<float>( static_cast<double>( static_cast<float>( static_cast<double>( flDirection ) * flAxial ) ) + static_cast<double>( flVelocity ) * flRelative ); };
+	const b3Vec3 impulse = { component( direction.x, relative.x ), component( direction.y, relative.y ), component( direction.z, relative.z ) };
+
+	if ( m_pEnd->IsMoveable() && !m_pEnd->IsAsleep() )
+		m_pEnd->ApplyImpulse( end, impulse );
+	if ( m_pStart->IsMoveable() && !m_pStart->IsAsleep() )
+		m_pStart->ApplyImpulse( start, b3MulSV( -1.0f, impulse ) );
+}
+
+void CPhysicsSpring::WriteRecord( vphysics_save_cphysicsspring_t &record ) const
+{
+	if ( !m_pStart )
+		return;
+
+	record.constant = m_flConstant;
+	record.naturalLength = m_flLength * IVP_TO_SOURCE;
+	record.damping = m_flDamping;
+	record.relativeDamping = m_flRelativeDamping;
+	record.startPosition = ToSource( IVPToSource( m_ObjectAnchors[0] ) );
+	record.endPosition = ToSource( IVPToSource( m_ObjectAnchors[1] ) );
+	record.useLocalPositions = true;
+	record.onlyStretch = m_bOnlyStretch;
+	record.pObjStart = m_pStart;
+	record.pObjEnd = m_pEnd;
+}
+
+void CPhysicsSpring::ObjectDestroyed( CPhysicsObject * )
+{
+	Detach();
+}

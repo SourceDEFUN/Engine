@@ -11,7 +11,6 @@
 
 #include "mathlib/vector.h"
 #include "mathlib/mathlib.h"
-#include "ivp_physics.hxx"
 struct cplane_t;
 #include "vphysics_interface.h"
 

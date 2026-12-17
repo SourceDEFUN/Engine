@@ -1,1842 +1,1793 @@
-//========= Copyright Valve Corporation, All rights reserved. ============//
-//
-// Purpose: 
-//
-// $NoKeywords: $
-//
-//=============================================================================//
-#include "cbase.h"
-#include "vcollide_parse.h"
+#include "physics_constraint.h"
 
-#include "ivp_listener_object.hxx"
-#include "vphysics/constraints.h"
-#include "isaverestore.h"
+#include "conversion.h"
+#include "physics_environment.h"
+#include "physics_object.h"
+#include "vphysics_saverestore.h"
 
-// HACKHACK: Mathlib defines this too!
-#undef clamp
-#undef max
-#undef min
+#include "tier0/dbg.h"
 
-// There's some constructor problems in the hk stuff...
-// The classes inherit from other classes with private constructor
-#pragma warning (disable : 4510 )
-#pragma warning (disable : 4610 )
+#include "box3d/box3d.h"
+#include "box3d/constants.h"
 
-// new havana constraint class
-#include "hk_physics/physics.h"
-#include "hk_physics/constraint/constraint.h"
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <numbers>
 
-#include "hk_physics/constraint/breakable_constraint/breakable_constraint_bp.h"
-#include "hk_physics/constraint/breakable_constraint/breakable_constraint.h"
-#include "hk_physics/constraint/limited_ball_socket/limited_ball_socket_bp.h"
-#include "hk_physics/constraint/limited_ball_socket/limited_ball_socket_constraint.h"
-#include "hk_physics/constraint/fixed/fixed_bp.h"
-#include "hk_physics/constraint/fixed/fixed_constraint.h"
-#include "hk_physics/constraint/stiff_spring/stiff_spring_bp.h"
-#include "hk_physics/constraint/stiff_spring/stiff_spring_constraint.h"
+static constexpr int PRIVATE_MIN_ERROR_TICKS = 1;
+static constexpr float PRIVATE_ERROR_TOLERANCE = 0.03f;
+static constexpr float UNBREAKABLE_LIMIT = 1e12f;
+static constexpr float FULL_CIRCLE_TOLERANCE = 1e-4f;
+static constexpr float MIN_AXIS_RANGE = 1e-16f;
+static constexpr float LOCKED_CONE_ANGLE = 0.1f;
+static constexpr float PENETRATION_MIN_DISTANCE = 0.01f;
+static constexpr float IVP_TO_SOURCE_SQUARED = IVP_TO_SOURCE * IVP_TO_SOURCE;
 
-#include "hk_physics/constraint/ball_socket/ball_socket_bp.h"
-#include "hk_physics/constraint/ball_socket/ball_socket_constraint.h"
+static constexpr int IVP_TO_SOURCE_AXIS[3] = { 0, 2, 1 };
+static constexpr float CONE_UPPER_BOUND = 100.0f;
+static constexpr float MAX_SCALED_MASS = 10000.0f;
+static constexpr float ITERATION_ALPHA[CPhysicsConstraintGroup::MAX_ITERATIONS] = { 1.0f, 1.0f, 0.8f, 0.6f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f };
+static constexpr float ITERATION_BETA[CPhysicsConstraintGroup::MAX_ITERATIONS] = { 1.0f, 1.0f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f };
 
-#include "hk_physics/constraint/prismatic/prismatic_bp.h"
-#include "hk_physics/constraint/prismatic/prismatic_constraint.h"
-
-#include "hk_physics/constraint/ragdoll/ragdoll_constraint.h"
-#include "hk_physics/constraint/ragdoll/ragdoll_constraint_bp.h"
-#include "hk_physics/constraint/ragdoll/ragdoll_constraint_bp_builder.h"
-
-#include "hk_physics/constraint/hinge/hinge_constraint.h"
-#include "hk_physics/constraint/hinge/hinge_bp.h"
-#include "hk_physics/constraint/hinge/hinge_bp_builder.h"
-
-#include "hk_physics/constraint/pulley/pulley_constraint.h"
-#include "hk_physics/constraint/pulley/pulley_bp.h"
-
-#include "hk_physics/constraint/local_constraint_system/local_constraint_system.h"
-#include "hk_physics/constraint/local_constraint_system/local_constraint_system_bp.h"
-
-#include "ivp_cache_object.hxx"
-#include "ivp_template_constraint.hxx"
-extern void qh_srand( int seed);
-#include "qhull_user.hxx"
-
-// memdbgon must be the last include file in a .cpp file!!!
-#include "tier0/memdbgon.h"
-
-
-const float UNBREAKABLE_BREAK_LIMIT = 1e12f;
-
-hk_Vector3 TransformHLWorldToHavanaLocal( const Vector &hlWorld, IVP_Real_Object *pObject )
+static bool IsFullCircle( float flLower, float flUpper )
 {
-	IVP_U_Float_Point tmp;
-	IVP_U_Point pointOut;
-	ConvertPositionToIVP( hlWorld, tmp );
-
-	TransformIVPToLocal( tmp, pointOut, pObject, true );
-	return hk_Vector3( pointOut.k[0], pointOut.k[1], pointOut.k[2] );
+	return std::fabs( flLower + PI ) <= FULL_CIRCLE_TOLERANCE && std::fabs( flUpper - PI ) <= FULL_CIRCLE_TOLERANCE;
 }
 
-Vector TransformHavanaLocalToHLWorld( const hk_Vector3 &input, IVP_Real_Object *pObject, bool translate )
+static b3Vec3 NormalizeOrZero( b3Vec3 v )
 {
-	IVP_U_Float_Point ivpLocal( input.x, input.y, input.z );
-	IVP_U_Float_Point ivpWorld;
+	const float flLength = b3Length( v );
+	return flLength > 0.0f ? b3MulSV( 1.0f / flLength, v ) : b3Vec3_zero;
+}
 
-	TransformLocalToIVP( ivpLocal, ivpWorld, pObject, translate );
+static b3Vec3 MatrixColumn( const matrix3x4_t &m, int nColumn )
+{
+	return { m[0][nColumn], m[1][nColumn], m[2][nColumn] };
+}
 
-	Vector hlOut;
-	if ( translate )
+static void SetMatrixColumn( matrix3x4_t &m, int nColumn, b3Vec3 v )
+{
+	m[0][nColumn] = v.x;
+	m[1][nColumn] = v.y;
+	m[2][nColumn] = v.z;
+}
+
+static void SetIdentity( matrix3x4_t &m )
+{
+	for ( int i = 0; i < 3; ++i )
 	{
-		ConvertPositionToHL( ivpWorld, hlOut );
+		for ( int j = 0; j < 4; ++j )
+			m[i][j] = i == j ? 1.0f : 0.0f;
+	}
+}
+
+static b3Vec3 SourceToIVPAxis( b3Vec3 v )
+{
+	return { v.x, -v.z, v.y };
+}
+
+static b3Vec3 IVPToSourceAxis( b3Vec3 v )
+{
+	return { v.x, v.z, -v.y };
+}
+
+static void ConvertRagdollAxes( const matrix3x4_t &m, b3Vec3 axes[3] )
+{
+	axes[0] = SourceToIVPAxis( MatrixColumn( m, 0 ) );
+	axes[1] = b3Neg( SourceToIVPAxis( MatrixColumn( m, 2 ) ) );
+	axes[2] = SourceToIVPAxis( MatrixColumn( m, 1 ) );
+}
+
+static void RotateRagdollAxes( b3Vec3 axes[3], int nAxis, float flAngle )
+{
+	const int nFirst = ( nAxis + 1 ) % 3, nSecond = ( nFirst + 1 ) % 3;
+	const float flSine = std::sin( flAngle ), flCosine = std::cos( flAngle );
+	float rotation[3][3] = {};
+	rotation[nFirst][nFirst] = flCosine;
+	rotation[nSecond][nSecond] = flCosine;
+	rotation[nFirst][nSecond] = flSine;
+	rotation[nSecond][nFirst] = -flSine;
+	rotation[nAxis][nAxis] = 1.0f;
+
+	b3Vec3 rotated[3];
+	for ( int i = 0; i < 3; ++i )
+		rotated[i] = b3Add( b3Add( b3MulSV( rotation[i][0], axes[0] ), b3MulSV( rotation[i][1], axes[1] ) ), b3MulSV( rotation[i][2], axes[2] ) );
+	for ( int i = 0; i < 3; ++i )
+		axes[i] = rotated[i];
+}
+
+static b3Vec3 RotateRows( const DoubleMatrix3_t &rotation, b3Vec3 v )
+{
+	const auto &m = rotation.m;
+	const auto element = []( double x ) { return static_cast<float>( x ); };
+	return {
+		( v.y * element( m[1][0] ) + v.x * element( m[0][0] ) ) + v.z * element( m[2][0] ),
+		( v.y * element( m[1][1] ) + v.x * element( m[0][1] ) ) + v.z * element( m[2][1] ),
+		( v.y * element( m[1][2] ) + v.x * element( m[0][2] ) ) + v.z * element( m[2][2] ),
+	};
+}
+
+static float GetLeverSquared( b3Vec3 r, b3Vec3 v )
+{
+	const b3Vec3 x = { v.z * r.y - v.y * r.z, v.x * r.z - v.z * r.x, v.y * r.x - v.x * r.y };
+	return ( x.y * x.y + x.x * x.x ) + x.z * x.z;
+}
+
+static b3Quat MakeFrameRotation( b3Vec3 axisX, b3Vec3 axisZ )
+{
+	const b3Vec3 z = NormalizeOrZero( axisZ );
+	if ( b3LengthSquared( z ) == 0.0f )
+		return b3Quat_identity;
+
+	b3Vec3 x = b3MulSub( axisX, b3Dot( axisX, z ), z );
+	x = b3LengthSquared( x ) > 0.0f ? b3Normalize( x ) : b3Perp( z );
+	const b3Matrix3 rotation = { x, b3Cross( z, x ), z };
+	return b3MakeQuatFromMatrix( &rotation );
+}
+
+static b3Quat MakeSlideRotation( b3Vec3 axis )
+{
+	const b3Vec3 x = NormalizeOrZero( axis );
+	if ( b3LengthSquared( x ) == 0.0f )
+		return b3Quat_identity;
+
+	const b3Vec3 y = b3Perp( x );
+	const b3Matrix3 rotation = { x, y, b3Cross( x, y ) };
+	return b3MakeQuatFromMatrix( &rotation );
+}
+
+static b3Transform MatrixToTransform( const matrix3x4_t &m )
+{
+	const b3Matrix3 rotation = { MatrixColumn( m, 0 ), MatrixColumn( m, 1 ), MatrixColumn( m, 2 ) };
+	return { MatrixColumn( m, 3 ), b3NormalizeQuat( b3MakeQuatFromMatrix( &rotation ) ) };
+}
+
+static void ConcatenateMatrices( const matrix3x4_t &a, const matrix3x4_t &b, matrix3x4_t &out )
+{
+	for ( int i = 0; i < 3; ++i )
+	{
+		for ( int j = 0; j < 3; ++j )
+			out[i][j] = ( a[i][0] * b[0][j] + a[i][1] * b[1][j] ) + a[i][2] * b[2][j];
+		out[i][3] = ( ( a[i][0] * b[0][3] + a[i][1] * b[1][3] ) + a[i][2] * b[2][3] ) + a[i][3];
+	}
+}
+
+static b3Vec3 RoundTripPosition( b3Vec3 position )
+{
+	return IVPToSource( SourceToIVP( position ) );
+}
+
+b3JointDef &CPhysicsConstraint::GetBaseDefinition( JointDef_t &def, b3JointType nType )
+{
+	switch ( nType )
+	{
+	case b3_revoluteJoint:
+		return def.m_Revolute.base;
+	case b3_prismaticJoint:
+		return def.m_Prismatic.base;
+	case b3_weldJoint:
+		return def.m_Weld.base;
+	case b3_sphericalJoint:
+		return def.m_Spherical.base;
+	default:
+		return def.m_Filter.base;
+	}
+}
+
+static b3Vec3 GetWorldLocal( b3BodyId body, const Vector &worldPosition )
+{
+	return b3InvTransformWorldPoint( b3Body_GetTransform( body ), b3ToPos( ToBox3D( worldPosition ) ) );
+}
+
+static b3Matrix3 GetLeverCompliance( const CPhysicsObject *pObject, b3Quat rotation )
+{
+	if ( pObject->IsStatic() )
+		return b3Mat3_zero;
+
+	const Vector inertia = pObject->GetInertia();
+	b3Matrix3 compliance = b3Mat3_zero;
+	compliance.cx.x = 1.0f / inertia.y + 1.0f / inertia.z;
+	compliance.cy.y = 1.0f / inertia.x + 1.0f / inertia.z;
+	compliance.cz.z = 1.0f / inertia.x + 1.0f / inertia.y;
+	const b3Matrix3 basis = b3MakeMatrixFromQuat( rotation );
+	return b3MulMM( b3MulMM( basis, compliance ), b3Transpose( basis ) );
+}
+
+static int GetSolvedJointCount( const CPhysicsObject *pObject )
+{
+	int nJoints = 0;
+	for ( const CPhysicsConstraint *pConstraint : pObject->GetConstraints() )
+		nJoints += pConstraint->HasJoint() && pConstraint->GetJointType() != b3_filterJoint;
+	return nJoints;
+}
+
+static void DecoupleJointAnchor( b3JointDef &base, const CPhysicsObject *pReference, const CPhysicsObject *pAttached, float flReferenceWeight, float flAttachedWeight, bool bHinge )
+{
+	if ( pReference->IsStatic() && pAttached->IsStatic() )
+		return;
+
+	const b3Transform frameA = base.localFrameA, frameB = base.localFrameB;
+	const b3Matrix3 complianceA = b3MulSM( flReferenceWeight, GetLeverCompliance( pReference, b3Quat_identity ) );
+	const b3Matrix3 complianceB = b3MulSM( flAttachedWeight, GetLeverCompliance( pAttached, b3MulQuat( frameA.q, b3Conjugate( frameB.q ) ) ) );
+	const b3Vec3 centerA = ToBox3D( pReference->GetMassCenterLocalSpace() );
+	const b3Vec3 centerB = b3TransformPoint( frameA, b3InvTransformPoint( frameB, ToBox3D( pAttached->GetMassCenterLocalSpace() ) ) );
+	const b3Matrix3 compliance = b3AddMM( complianceA, complianceB );
+	const b3Vec3 weighted = b3Add( b3MulMV( complianceA, centerA ), b3MulMV( complianceB, centerB ) );
+	if ( bHinge )
+	{
+		const b3Vec3 axis = b3RotateVector( frameA.q, b3Vec3_axisZ );
+		const float flCompliance = b3Dot( axis, b3MulMV( compliance, axis ) );
+		if ( !( flCompliance > 0.0f ) )
+			return;
+
+		base.localFrameA.p = b3MulAdd( frameA.p, b3Dot( axis, b3Sub( weighted, b3MulMV( compliance, frameA.p ) ) ) / flCompliance, axis );
 	}
 	else
 	{
-		ConvertDirectionToHL( ivpWorld, hlOut );
+		base.localFrameA.p = b3MulMV( b3InvertMatrix( compliance ), weighted );
 	}
-	return hlOut;
+	base.localFrameB.p = b3TransformPoint( frameB, b3InvTransformPoint( frameA, base.localFrameA.p ) );
 }
 
-inline hk_Vector3 vec( const IVP_U_Point &point )
+struct JointCompliance_t
 {
-	hk_Vector3 tmp(point.k[0], point.k[1], point.k[2] );
-	return tmp;
-}
-
-// UNDONE: if vector were aligned we could simply cast these.
-inline hk_Vector3 vec( const Vector &point )
-{
-	hk_Vector3 tmp(point.x, point.y, point.z );
-	return tmp;
-}
-
-void ConvertHLLocalMatrixToHavanaLocal( const matrix3x4_t& hlMatrix, hk_Transform &out )
-{
-	IVP_U_Matrix ivpMatrix;
-	ConvertMatrixToIVP( hlMatrix, ivpMatrix );
-	ivpMatrix.get_4x4_column_major( (hk_real *)&out );
-}
-
-void set_4x4_column_major( IVP_U_Matrix &ivpMatrix, const float *in4x4 )
-{
-	ivpMatrix.set_elem( 0, 0, in4x4[0] );
-	ivpMatrix.set_elem( 1, 0, in4x4[1] );
-	ivpMatrix.set_elem( 2, 0, in4x4[2] );
-
-	ivpMatrix.set_elem( 0, 1, in4x4[4] );
-	ivpMatrix.set_elem( 1, 1, in4x4[5] );
-	ivpMatrix.set_elem( 2, 1, in4x4[6] );
-
-	ivpMatrix.set_elem( 0, 2, in4x4[8] );
-	ivpMatrix.set_elem( 1, 2, in4x4[9] );
-	ivpMatrix.set_elem( 2, 2, in4x4[10] );
-
-	ivpMatrix.vv.k[0] = in4x4[12];
-	ivpMatrix.vv.k[1] = in4x4[13];
-	ivpMatrix.vv.k[2] = in4x4[14];
-}
-
-inline void ConvertPositionToIVP( const Vector &point, hk_Vector3 &out )
-{
-	IVP_U_Float_Point ivp;
-	ConvertPositionToIVP( point, ivp );
-	out = vec( ivp );
-}
-
-inline void ConvertPositionToHL( const hk_Vector3 &point, Vector& out )
-{
-	float tmpY = IVP2HL(point.z);
-	out.z = -IVP2HL(point.y);
-	out.y = tmpY;
-	out.x = IVP2HL(point.x);
-}
-
-inline void ConvertDirectionToHL( const hk_Vector3 &point, Vector& out )
-{
-	float tmpY = point.z;
-	out.z = -point.y;
-	out.y = tmpY;
-	out.x = point.x;
-}
-
-void ConvertHavanaLocalMatrixToHL( const hk_Transform &in, matrix3x4_t& hlMatrix, IVP_Real_Object *pObject )
-{
-	IVP_U_Matrix ivpMatrix;
-	set_4x4_column_major( ivpMatrix, (const hk_real *)&in );
-	ConvertMatrixToHL( ivpMatrix, hlMatrix );
-}
-
-static bool IsBreakableConstraint( const constraint_breakableparams_t &constraint )
-{
-	return ( (constraint.forceLimit != 0 && constraint.forceLimit < UNBREAKABLE_BREAK_LIMIT) || 
-		(constraint.torqueLimit != 0 && constraint.torqueLimit < UNBREAKABLE_BREAK_LIMIT) || 
-		(constraint.bodyMassScale[0] != 1.0f && constraint.bodyMassScale[0] != 0.0f) || 
-		(constraint.bodyMassScale[1] != 1.0f && constraint.bodyMassScale[1] != 0.0f) ) ? true : false;
-}
-
-struct vphysics_save_cphysicsconstraintgroup_t : public constraint_groupparams_t
-{
-	bool isActive;
-	DECLARE_SIMPLE_DATADESC();
+	b3Matrix3 m_Linear;
+	b3Matrix3 m_Angular;
 };
 
-BEGIN_SIMPLE_DATADESC( vphysics_save_cphysicsconstraintgroup_t )
-	DEFINE_FIELD( isActive,	FIELD_BOOLEAN ),
-	DEFINE_FIELD( additionalIterations, FIELD_INTEGER ),
-	DEFINE_FIELD( minErrorTicks, FIELD_INTEGER ),
-	DEFINE_FIELD( errorTolerance, FIELD_FLOAT ),
-END_DATADESC()
-
-// a little list that holds active groups so they can activate after 
-// the constraints are restored and added to the groups
-static CUtlVector<CPhysicsConstraintGroup *> g_ConstraintGroupActivateList;
-
-class CPhysicsConstraintGroup: public IPhysicsConstraintGroup 
+static JointCompliance_t GetJointCompliance( b3BodyId body, b3Vec3 anchor )
 {
-public:
-	hk_Local_Constraint_System *GetLCS() { return m_pLCS; }
+	if ( b3Body_GetType( body ) != b3_dynamicBody )
+		return { b3Mat3_zero, b3Mat3_zero };
 
-	void WriteToTemplate( vphysics_save_cphysicsconstraintgroup_t &groupParams )
+	const b3MassData massData = b3Body_GetMassData( body );
+	if ( !( massData.mass > 0.0f ) )
+		return { b3Mat3_zero, b3Mat3_zero };
+
+	const b3Quat rotation = b3Body_GetRotation( body );
+	const b3Matrix3 basis = b3MakeMatrixFromQuat( rotation );
+	const b3Matrix3 inverseInertia = b3MulMM( b3MulMM( basis, b3InvertMatrix( massData.inertia ) ), b3Transpose( basis ) );
+	const b3Vec3 lever = b3RotateVector( rotation, b3Sub( anchor, massData.center ) );
+	const float flInverseMass = 1.0f / massData.mass;
+	const auto column = [&]( b3Vec3 axis ) { return b3MulAdd( b3Cross( b3MulMV( inverseInertia, b3Cross( lever, axis ) ), lever ), flInverseMass, axis ); };
+	return { { column( b3Vec3_axisX ), column( b3Vec3_axisY ), column( b3Vec3_axisZ ) }, inverseInertia };
+}
+
+CPhysicsConstraintGroup::CPhysicsConstraintGroup( CPhysicsEnvironment *pEnvironment, int nIterations, int nMinErrorTicks, float flErrorTolerance )
+: m_pEnvironment( pEnvironment )
+, m_nIterations( nIterations )
+, m_nMinErrorTicks( nMinErrorTicks )
+, m_flErrorTolerance( flErrorTolerance )
+{
+}
+
+CPhysicsConstraintGroup::~CPhysicsConstraintGroup()
+{
+	for ( CPhysicsConstraint *pConstraint : m_Constraints )
 	{
-		hk_Local_Constraint_System_BP bp;
-		m_pLCS->write_to_blueprint( &bp );
-		groupParams.additionalIterations = bp.m_n_iterations;
-		groupParams.isActive = bp.m_active;
-		groupParams.minErrorTicks = bp.m_minErrorTicks;
-		groupParams.errorTolerance = ConvertDistanceToHL(bp.m_errorTolerance);
+		pConstraint->DestroyJoint( false );
+		pConstraint->GroupDestroyed();
 	}
 
-public:
-	CPhysicsConstraintGroup( IVP_Environment *pEnvironment, const constraint_groupparams_t &group );
-	~CPhysicsConstraintGroup();
-	virtual void Activate();
-	virtual bool IsInErrorState();
-	virtual void ClearErrorState();
-	void GetErrorParams( constraint_groupparams_t *pParams );
-	void SetErrorParams( const constraint_groupparams_t &params );
-	void SolvePenetration( IPhysicsObject *pObj0, IPhysicsObject *pObj1 );
-	
-private:
-	hk_Local_Constraint_System *m_pLCS;
-};
+	if ( m_bActive )
+	{
+		for ( CPhysicsObject *pObject : m_Objects )
+		{
+			if ( !pObject->IsStatic() )
+				pObject->DetachController( this );
+		}
+	}
+}
 
 void CPhysicsConstraintGroup::Activate()
 {
-	if (m_pLCS)
+	if ( m_bActive || m_Objects.empty() )
+		return;
+
+	m_bActive = true;
+	for ( CPhysicsObject *pObject : m_Objects )
 	{
-		m_pLCS->activate();
+		if ( !pObject->IsStatic() )
+			pObject->AttachController( this );
 	}
+
+	for ( CPhysicsConstraint *pConstraint : m_Constraints )
+		pConstraint->CreateJoint();
 }
 
-bool CPhysicsConstraintGroup::IsInErrorState()
+void CPhysicsConstraintGroup::Deactivate()
 {
-	if (m_pLCS)
-	{
-		return m_pLCS->has_error();
-	}
-	return false;
-}
+	if ( !m_bActive || std::none_of( m_Objects.begin(), m_Objects.end(), []( const CPhysicsObject *p ) { return !p->IsStatic(); } ) )
+		return;
 
-void CPhysicsConstraintGroup::ClearErrorState()
-{
-	if (m_pLCS)
+	m_bActive = false;
+	for ( CPhysicsObject *pObject : m_Objects )
 	{
-		m_pLCS->clear_error();
+		if ( !pObject->IsStatic() )
+			pObject->DetachController( this );
+	}
+
+	for ( CPhysicsConstraint *pConstraint : m_Constraints )
+		pConstraint->DestroyJoint( false );
+
+	for ( CPhysicsObject *pObject : m_Objects )
+	{
+		if ( !pObject->IsStatic() )
+			pObject->Wake();
 	}
 }
 
 void CPhysicsConstraintGroup::GetErrorParams( constraint_groupparams_t *pParams )
 {
-	if ( !m_pLCS )
-		return;
-
-	vphysics_save_cphysicsconstraintgroup_t tmp;
-	WriteToTemplate( tmp );
-	*pParams = tmp;
+	pParams->additionalIterations = m_nIterations - BASE_ITERATIONS;
+	pParams->minErrorTicks = m_nMinErrorTicks;
+	pParams->errorTolerance = m_flErrorTolerance * IVP_TO_SOURCE;
 }
-
 
 void CPhysicsConstraintGroup::SetErrorParams( const constraint_groupparams_t &params )
 {
-	if ( !m_pLCS )
-		return;
-
-	m_pLCS->set_error_ticks( params.minErrorTicks );
-	m_pLCS->set_error_tolerance( ConvertDistanceToIVP(params.errorTolerance) );
+	m_nMinErrorTicks = params.minErrorTicks;
+	m_flErrorTolerance = params.errorTolerance * SOURCE_TO_IVP;
 }
 
 void CPhysicsConstraintGroup::SolvePenetration( IPhysicsObject *pObj0, IPhysicsObject *pObj1 )
 {
-	if ( m_pLCS && pObj0 && pObj1 )
+	if ( !pObj0 || !pObj1 || m_nPenetrationPairs >= MAX_PENETRATION_PAIRS )
+		return;
+
+	CPhysicsObject *pObject0 = static_cast<CPhysicsObject *>( pObj0 );
+	CPhysicsObject *pObject1 = static_cast<CPhysicsObject *>( pObj1 );
+	if ( std::find( m_Objects.begin(), m_Objects.end(), pObject0 ) == m_Objects.end() || std::find( m_Objects.begin(), m_Objects.end(), pObject1 ) == m_Objects.end() )
+		return;
+
+	m_PenetrationPairs[m_nPenetrationPairs++] = { pObject0, pObject1 };
+}
+
+void CPhysicsConstraintGroup::Simulate( CPhysicsObject *, float flTimestep )
+{
+	if ( m_nSimulatedStep == m_pEnvironment->GetStepCount() )
+		return;
+
+	m_nSimulatedStep = m_pEnvironment->GetStepCount();
+	if ( m_bOrderDirty )
 	{
-		CPhysicsObject *pPhys0 = static_cast<CPhysicsObject *>(pObj0);
-		CPhysicsObject *pPhys1 = static_cast<CPhysicsObject *>(pObj1);
-		m_pLCS->solve_penetration(pPhys0->GetObject(), pPhys1->GetObject());
+		std::stable_partition( m_Constraints.begin(), m_Constraints.end(), []( const CPhysicsConstraint *p ) { return !p->IsFixed(); } );
+		m_bOrderDirty = false;
 	}
-}
 
+	const int nCount = static_cast<int>( m_Constraints.size() );
+	const ConstraintStep_t step = { flTimestep, m_pEnvironment->GetInverseTimestep() };
+	for ( CPhysicsConstraint *pConstraint : m_Constraints )
+		pConstraint->ApplyHingeServo( step );
 
-CPhysicsConstraintGroup::~CPhysicsConstraintGroup()
-{
-	delete m_pLCS;
-}
-
-
-CPhysicsConstraintGroup::CPhysicsConstraintGroup( IVP_Environment *pEnvironment, const constraint_groupparams_t &group )
-{
-	hk_Local_Constraint_System_BP cs_bp;
-	cs_bp.m_n_iterations = group.additionalIterations;
-	cs_bp.m_minErrorTicks = group.minErrorTicks;
-	cs_bp.m_errorTolerance = ConvertDistanceToIVP(group.errorTolerance);
-	m_pLCS = new hk_Local_Constraint_System( static_cast<hk_Environment *>(pEnvironment), &cs_bp );
-	m_pLCS->set_client_data( (void *)this );
-}
-
-enum vphysics_save_constrainttypes_t
-{
-	CONSTRAINT_UNKNOWN = 0,
-	CONSTRAINT_RAGDOLL,
-	CONSTRAINT_HINGE,
-	CONSTRAINT_FIXED,
-	CONSTRAINT_BALLSOCKET,
-	CONSTRAINT_SLIDING,
-	CONSTRAINT_PULLEY,
-	CONSTRAINT_LENGTH,
-};
-
-struct vphysics_save_cphysicsconstraint_t
-{
-	int constraintType;
-	CPhysicsConstraintGroup *pGroup;
-	CPhysicsObject *pObjReference;
-	CPhysicsObject *pObjAttached;
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_cphysicsconstraint_t )
-	DEFINE_FIELD( constraintType,		FIELD_INTEGER ),
-	DEFINE_VPHYSPTR( pGroup ),
-	DEFINE_VPHYSPTR( pObjReference ),
-	DEFINE_VPHYSPTR( pObjAttached ),
-END_DATADESC()
-
-struct vphysics_save_constraintbreakable_t : public constraint_breakableparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintbreakable_t )
-	DEFINE_FIELD( strength,				FIELD_FLOAT ),
-	DEFINE_FIELD( forceLimit,			FIELD_FLOAT ),
-	DEFINE_FIELD( torqueLimit,			FIELD_FLOAT ),
-	DEFINE_AUTO_ARRAY( bodyMassScale,	FIELD_FLOAT ),
-	DEFINE_FIELD( isActive,		FIELD_BOOLEAN ),
-END_DATADESC()
-
-struct vphysics_save_constraintaxislimit_t : public constraint_axislimit_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintaxislimit_t )
-	DEFINE_FIELD( minRotation,		FIELD_FLOAT ),
-	DEFINE_FIELD( maxRotation,		FIELD_FLOAT ),
-	DEFINE_FIELD( angularVelocity,		FIELD_FLOAT ),
-	DEFINE_FIELD( torque,		FIELD_FLOAT ),
-END_DATADESC()
-
-struct vphysics_save_constraintfixed_t : public constraint_fixedparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintfixed_t )
-	DEFINE_AUTO_ARRAY2D( attachedRefXform, FIELD_FLOAT ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-END_DATADESC()
-
-struct vphysics_save_constrainthinge_t : public constraint_hingeparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constrainthinge_t )
-	DEFINE_FIELD( worldPosition, FIELD_POSITION_VECTOR ),
-	DEFINE_FIELD( worldAxisDirection, FIELD_VECTOR ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-	DEFINE_EMBEDDED_OVERRIDE( hingeAxis, vphysics_save_constraintaxislimit_t ),
-END_DATADESC()
-
-struct vphysics_save_constraintsliding_t : public constraint_slidingparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintsliding_t )
-	DEFINE_AUTO_ARRAY2D( attachedRefXform, FIELD_FLOAT ),
-	DEFINE_FIELD( slideAxisRef, FIELD_VECTOR ),
-	DEFINE_FIELD( limitMin, FIELD_FLOAT ),
-	DEFINE_FIELD( limitMax, FIELD_FLOAT ),
-	DEFINE_FIELD( friction, FIELD_FLOAT ),
-	DEFINE_FIELD( velocity, FIELD_FLOAT ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-END_DATADESC()
-
-struct vphysics_save_constraintpulley_t : public constraint_pulleyparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintpulley_t )
-	DEFINE_AUTO_ARRAY( pulleyPosition, FIELD_POSITION_VECTOR ),
-	DEFINE_AUTO_ARRAY( objectPosition, FIELD_VECTOR ),
-	DEFINE_FIELD( totalLength, FIELD_FLOAT ),
-	DEFINE_FIELD( gearRatio, FIELD_FLOAT ),
-	DEFINE_FIELD( isRigid, FIELD_BOOLEAN ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-END_DATADESC()
-
-struct vphysics_save_constraintlength_t : public constraint_lengthparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintlength_t )
-	DEFINE_AUTO_ARRAY( objectPosition, FIELD_VECTOR ),
-	DEFINE_FIELD( totalLength, FIELD_FLOAT ),
-	DEFINE_FIELD( minLength, FIELD_FLOAT ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-END_DATADESC()
-
-struct vphysics_save_constraintballsocket_t : public constraint_ballsocketparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintballsocket_t )
-	DEFINE_AUTO_ARRAY( constraintPosition, FIELD_VECTOR ),
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-END_DATADESC()
-
-struct vphysics_save_constraintragdoll_t : public constraint_ragdollparams_t
-{
-	DECLARE_SIMPLE_DATADESC();
-};
-
-BEGIN_SIMPLE_DATADESC( vphysics_save_constraintragdoll_t )
-	DEFINE_EMBEDDED_OVERRIDE( constraint, vphysics_save_constraintbreakable_t ),
-	DEFINE_AUTO_ARRAY2D( constraintToReference, FIELD_FLOAT ),
-	DEFINE_AUTO_ARRAY2D( constraintToAttached, FIELD_FLOAT ),
-	DEFINE_EMBEDDED_OVERRIDE( axes[0], vphysics_save_constraintaxislimit_t ),
-	DEFINE_EMBEDDED_OVERRIDE( axes[1], vphysics_save_constraintaxislimit_t ),
-	DEFINE_EMBEDDED_OVERRIDE( axes[2], vphysics_save_constraintaxislimit_t ),
-	DEFINE_FIELD( onlyAngularLimits, FIELD_BOOLEAN ),
-	DEFINE_FIELD( isActive, FIELD_BOOLEAN ),
-	DEFINE_FIELD( useClockwiseRotations, FIELD_BOOLEAN ),
-END_DATADESC()
-
-struct vphysics_save_constraint_t
-{
-	vphysics_save_constraintfixed_t fixed;
-	vphysics_save_constrainthinge_t hinge;
-	vphysics_save_constraintsliding_t sliding;
-	vphysics_save_constraintpulley_t pulley;
-	vphysics_save_constraintlength_t length;
-	vphysics_save_constraintballsocket_t ballsocket;
-	vphysics_save_constraintragdoll_t ragdoll;
-};
-
-// UNDONE: May need to change interface to specify limits before construction
-// UNDONE: Refactor constraints to contain a separate object for the various constraint types?
-class CPhysicsConstraint: public IPhysicsConstraint, public IVP_Listener_Object
-{
-public:
-	CPhysicsConstraint( CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject );
-	~CPhysicsConstraint( void );
-
-	// init as ragdoll constraint
-	void InitRagdoll( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_ragdollparams_t &ragdoll );
-	// init as hinge
-	void InitHinge( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_limitedhingeparams_t &hinge );
-	// init as fixed (BUGBUG: This is broken)
-	void InitFixed( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_fixedparams_t &fixed );
-	// init as ballsocket
-	void InitBallsocket( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_ballsocketparams_t &ballsocket );
-	// init as sliding constraint
-	void InitSliding( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_slidingparams_t &sliding );
-	// init as pulley
-	void InitPulley( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_pulleyparams_t &pulley );
-	// init as stiff spring / length constraint
-	void InitLength( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_lengthparams_t &length );
-
-	void WriteToTemplate( vphysics_save_cphysicsconstraint_t &header, vphysics_save_constraint_t &constraintTemplate ) const;
-
-	void WriteRagdoll( constraint_ragdollparams_t &ragdoll ) const;
-	void WriteHinge( constraint_hingeparams_t &hinge ) const;
-	void WriteFixed( constraint_fixedparams_t &fixed ) const;
-	void WriteSliding( constraint_slidingparams_t &sliding ) const;
-	void WriteBallsocket( constraint_ballsocketparams_t &ballsocket ) const;
-	void WritePulley( constraint_pulleyparams_t &pulley ) const;
-	void WriteLength( constraint_lengthparams_t &length ) const;
-	CPhysicsConstraintGroup *GetConstraintGroup() const;
-
-	hk_Constraint *CreateBreakableConstraint( hk_Constraint *pRealConstraint, hk_Local_Constraint_System *pLcs, const constraint_breakableparams_t &constraint )
+	if ( m_nRowConstraints > 0 )
 	{
-		m_isBreakable = true;
-		hk_Breakable_Constraint_BP bp;
-		bp.m_real_constraint = pRealConstraint;
-		float forceLimit = ConvertDistanceToIVP( constraint.forceLimit );
-		bp.m_linear_strength = forceLimit > 0 ? forceLimit : UNBREAKABLE_BREAK_LIMIT;
-		bp.m_angular_strength = constraint.torqueLimit > 0 ? DEG2RAD(constraint.torqueLimit) : UNBREAKABLE_BREAK_LIMIT;
-		bp.m_bodyMassScale[0] = constraint.bodyMassScale[0] > 0 ? constraint.bodyMassScale[0] : 1.0f;
-		bp.m_bodyMassScale[1] = constraint.bodyMassScale[1] > 0 ? constraint.bodyMassScale[1] : 1.0f;;
-		return new hk_Breakable_Constraint( pLcs, &bp );
-	}
-	void ReadBreakableConstraint( constraint_breakableparams_t &params ) const;
-
-	hk_Constraint *GetRealConstraint() const
-	{
-		if ( m_isBreakable )
+		for ( int i = 0; i < nCount; ++i )
 		{
-			hk_Breakable_Constraint_BP bp;
-			((hk_Breakable_Constraint *)m_HkConstraint)->write_to_blueprint( &bp );
-			return bp.m_real_constraint;
+			if ( m_Constraints[i]->IsSolvedByRows() )
+				m_Constraints[i]->SetupRows( step );
 		}
-		return m_HkConstraint;
-	}
 
-	void Activate( void );
-	void Deactivate( void );
-	void SetupRagdollAxis( int axis, const constraint_axislimit_t &axisData, hk_Limited_Ball_Socket_BP *ballsocketBP );
-	// UNDONE: Implement includeStatic for havana
-
-	void SetGameData( void *gameData ) { m_pGameData = gameData; }
-	void *GetGameData( void ) const { return m_pGameData; }
-	IPhysicsObject *GetReferenceObject( void ) const;
-	IPhysicsObject *GetAttachedObject( void ) const;
-
-	void SetLinearMotor( float speed, float maxForce );
-	void SetAngularMotor( float rotSpeed, float maxAngularImpulse );
-	void UpdateRagdollTransforms( const matrix3x4_t &constraintToReference, const matrix3x4_t &constraintToAttached );
-	bool GetConstraintTransform( matrix3x4_t *pConstraintToReference, matrix3x4_t *pConstraintToAttached ) const;
-	bool GetConstraintParams( constraint_breakableparams_t *pParams ) const;
-	void OutputDebugInfo()
-	{
-		hk_Local_Constraint_System *pLCS = m_HkLCS;
-		if ( m_HkConstraint )
+		for ( int nIteration = 0; nIteration < std::min( m_nIterations, MAX_ITERATIONS ); ++nIteration )
 		{
-			pLCS = m_HkConstraint->get_constraint_system();
-		}
-		if ( pLCS )
-		{
-			int count = 0;
-			hk_Array<hk_Constraint *> list;
-			pLCS->get_constraints_in_system( list );
-			Msg("System of %d constraints\n", list.length());
-			for ( hk_Array<hk_Constraint*>::iterator i = list.start(); list.is_valid(i); i = list.next(i) )
+			for ( int i = nCount - 1; i >= 0; --i )
 			{
-				hk_Constraint *pConstraint = list.get_element(i);
-				Msg("\tConstraint %d) %s\n", count, pConstraint->get_constraint_type() );
-				count++;
+				if ( m_Constraints[i]->IsSolvedByRows() )
+					m_Constraints[i]->SolveRows( ITERATION_ALPHA[nIteration], ITERATION_BETA[nIteration], step );
+			}
+			for ( int i = 0; i < nCount; ++i )
+			{
+				if ( m_Constraints[i]->IsSolvedByRows() )
+					m_Constraints[i]->SolveRows( ITERATION_ALPHA[nIteration], ITERATION_BETA[nIteration], step );
 			}
 		}
 	}
 
-	void DetachListener();
-	// Object listener
-    virtual void event_object_deleted( IVP_Event_Object *);
-    virtual void event_object_created( IVP_Event_Object *) {}
-    virtual void event_object_revived( IVP_Event_Object *) {}
-    virtual void event_object_frozen ( IVP_Event_Object *) {}
-
-private:
-	CPhysicsObject			*m_pObjReference;
-	CPhysicsObject			*m_pObjAttached;
-
-	// havana constraints
-	hk_Constraint			*m_HkConstraint;
-	hk_Local_Constraint_System *m_HkLCS;
-	void					*m_pGameData;
-	// these are used to crack the abstract pointers on save/load
-	short					m_constraintType;
-	short					m_isBreakable;
-};
-
-CPhysicsConstraint::CPhysicsConstraint( CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject )
-{
-	m_pGameData = NULL;
-	m_HkConstraint = NULL;
-	m_HkLCS = NULL;
-	m_constraintType = CONSTRAINT_UNKNOWN;
-	m_isBreakable = false;
-
-	if ( pReferenceObject && pAttachedObject )
+	float flError = 0.0f;
+	for ( int i = 0; i < nCount; ++i )
 	{
-		m_pObjReference = (CPhysicsObject *)pReferenceObject;
-		m_pObjAttached = (CPhysicsObject *)pAttachedObject;
-		if ( !(m_pObjReference->CallbackFlags() & CALLBACK_NEVER_DELETED) )
+		CPhysicsConstraint *pConstraint = m_Constraints[i];
+		if ( pConstraint->ReportsError() )
 		{
-			m_pObjReference->GetObject()->add_listener_object( this );
-		}
-		if ( !(m_pObjAttached->CallbackFlags() & CALLBACK_NEVER_DELETED) )
-		{
-			m_pObjAttached->GetObject()->add_listener_object( this );
+			const float flSeparation = pConstraint->GetJointSeparation() * SOURCE_TO_IVP;
+			flError = std::max( flError, flSeparation * flSeparation );
 		}
 	}
-	else
-	{
-		m_pObjReference = NULL;
-		m_pObjAttached = NULL;
-	}
+
+	ApplyPenetrationPairs( flTimestep );
+
+	if ( flError <= m_flErrorTolerance * m_flErrorTolerance )
+		m_nErrorTicks = 0;
+	else if ( m_nErrorTicks <= m_nMinErrorTicks )
+		++m_nErrorTicks;
 }
 
-// Check to see if this is a single degree of freedom joint, if so, convert to a hinge
-static bool ConvertRagdollToHinge( constraint_limitedhingeparams_t *pHingeOut, const constraint_ragdollparams_t &ragdoll, IPhysicsObject *pReferenceObject, IPhysicsObject *pAttachedObject )
+void CPhysicsConstraintGroup::ApplyPenetrationPairs( float flTimestep )
 {
-	int nDOF = 0;
-	int dofIndex = 0;
-	for ( int i = 0; i < 3; i++ )
+	if ( m_nPenetrationPairs == 0 )
+		return;
+
+	float flMass = 0.0f;
+	for ( const CPhysicsObject *pObject : m_Objects )
+	{
+		if ( pObject->IsMoveable() )
+			flMass += pObject->GetMass();
+	}
+
+	const float flImpulse = ( ( flMass * 2.0f ) * static_cast<float>( Length( m_pEnvironment->GetIVPGravity() ) ) ) * flTimestep;
+	for ( int i = 0; i < m_nPenetrationPairs; ++i )
+	{
+		auto [pObject0, pObject1] = m_PenetrationPairs[i];
+		const DoubleVec3_t position0 = pObject0->GetCorePosition();
+		const b3Vec3 delta = ToFloat( pObject1->GetCorePosition() - position0 );
+		const float flLength = b3Length( delta );
+		const b3Vec3 normal = flLength <= PENETRATION_MIN_DISTANCE ? b3Vec3{ 1.0f, 0.0f, 0.0f } : b3MulSV( 1.0f / flLength, delta );
+		const b3Vec3 impulse = b3MulSV( flImpulse, normal );
+
+		if ( pObject1->IsMoveable() && !pObject1->IsAsleep() )
+		{
+			pObject1->ApplyImpulse( position0, impulse );
+			pObject1->AddPendingAngularVelocity( { flTimestep, 0.0f, 0.0f } );
+		}
+
+		if ( pObject0->IsMoveable() && !pObject0->IsAsleep() )
+		{
+			pObject0->ApplyImpulse( position0, b3Neg( impulse ) );
+			pObject0->AddPendingAngularVelocity( { -flTimestep, 0.0f, 0.0f } );
+		}
+	}
+	m_nPenetrationPairs = 0;
+}
+
+void CPhysicsConstraintGroup::ObjectDestroyed( CPhysicsObject *pObject )
+{
+	if (!this || !pObject)
+		return;
+	m_Objects.erase( std::remove( m_Objects.begin(), m_Objects.end(), pObject ), m_Objects.end() );
+	RemovePenetrationPairs( pObject );
+}
+
+void CPhysicsConstraintGroup::RemovePenetrationPairs( const CPhysicsObject *pObject )
+{
+	int nKept = 0;
+	for ( int i = 0; i < m_nPenetrationPairs; ++i )
+	{
+		if ( m_PenetrationPairs[i].first != pObject && m_PenetrationPairs[i].second != pObject )
+			m_PenetrationPairs[nKept++] = m_PenetrationPairs[i];
+	}
+	m_nPenetrationPairs = nKept;
+}
+
+void CPhysicsConstraintGroup::AddObject( CPhysicsObject *pObject )
+{
+	if ( !pObject || std::find( m_Objects.begin(), m_Objects.end(), pObject ) != m_Objects.end() )
+		return;
+
+	m_Objects.push_back( pObject );
+	if ( m_bActive && !pObject->IsStatic() )
+		pObject->AttachController( this );
+}
+
+void CPhysicsConstraintGroup::AddConstraint( CPhysicsConstraint *pConstraint )
+{
+	m_Constraints.push_back( pConstraint );
+	if ( pConstraint->IsSolvedByRows() )
+		++m_nRowConstraints;
+	AddObject( pConstraint->GetReference() );
+	AddObject( pConstraint->GetAttached() );
+	m_bOrderDirty = true;
+	if ( !m_bActive )
+		return;
+
+	for ( CPhysicsObject *pObject : m_Objects )
+	{
+		if ( !pObject->IsStatic() )
+			pObject->Wake();
+	}
+	pConstraint->CreateJoint();
+}
+
+void CPhysicsConstraintGroup::RemoveConstraint( CPhysicsConstraint *pConstraint )
+{
+	auto it = std::find( m_Constraints.begin(), m_Constraints.end(), pConstraint );
+	if ( it == m_Constraints.end() )
+		return;
+
+	m_Constraints.erase( it );
+	if ( pConstraint->IsSolvedByRows() )
+		--m_nRowConstraints;
+	if ( !m_Constraints.empty() )
+		RebuildObjects();
+}
+
+void CPhysicsConstraintGroup::RebuildObjects()
+{
+	std::vector<CPhysicsObject *> objects;
+	for ( const CPhysicsConstraint *pConstraint : m_Constraints )
+	{
+		for ( CPhysicsObject *pObject : { pConstraint->GetReference(), pConstraint->GetAttached() } )
+		{
+			if ( pObject && std::find( objects.begin(), objects.end(), pObject ) == objects.end() )
+				objects.push_back( pObject );
+		}
+	}
+
+	for ( CPhysicsObject *pObject : m_Objects )
+	{
+		if ( std::find( objects.begin(), objects.end(), pObject ) != objects.end() )
+			continue;
+
+		if ( m_bActive && !pObject->IsStatic() )
+			pObject->DetachController( this );
+		RemovePenetrationPairs( pObject );
+	}
+	m_Objects = std::move( objects );
+}
+
+bool CPhysicsConstraintGroup::HasExternalObject( const CPhysicsObject *pObject ) const
+{
+	return std::any_of( m_Objects.begin(), m_Objects.end(), [&]( const CPhysicsObject *p ) { return !p->IsStatic() && p->GetGameData() != pObject->GetGameData(); } );
+}
+
+void CPhysicsConstraintGroup::WriteRecord( vphysics_save_cphysicsconstraintgroup_t &record ) const
+{
+	record.additionalIterations = m_nIterations - BASE_ITERATIONS;
+	record.minErrorTicks = m_nMinErrorTicks;
+	record.errorTolerance = m_flErrorTolerance * IVP_TO_SOURCE;
+	record.isActive = m_bActive;
+}
+
+void CPhysicsConstraintGroup::OutputDebugInfo() const
+{
+	const int nCount = static_cast<int>( m_Constraints.size() );
+	Msg( "System of %d constraints\n", nCount );
+	for ( int i = 0; i < nCount; ++i )
+		Msg( "\tConstraint %d) %s\n", i, m_Constraints[nCount - 1 - i]->GetSolverName() );
+}
+
+CPhysicsConstraint::CPhysicsConstraint( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, Type_t nType )
+: m_pEnvironment( pEnvironment )
+, m_pReference( pReference && pAttached ? pReference : nullptr )
+, m_pAttached( pReference && pAttached ? pAttached : nullptr )
+, m_nType( nType )
+{
+	if ( !m_pReference )
+		return;
+
+	m_bListenerRegistered[0] = !( m_pReference->GetCallbackFlags() & CALLBACK_NEVER_DELETED );
+	m_bListenerRegistered[1] = !( m_pAttached->GetCallbackFlags() & CALLBACK_NEVER_DELETED );
+	m_pReference->AttachConstraint( this );
+	if ( m_pAttached != m_pReference )
+		m_pAttached->AttachConstraint( this );
+}
+
+CPhysicsConstraint::~CPhysicsConstraint()
+{
+	DetachObjects();
+	DestroyJoint( false );
+	if ( m_pGroup )
+		m_pGroup->RemoveConstraint( this );
+	delete m_pPrivateGroup;
+}
+
+void CPhysicsConstraint::Initialize( CPhysicsConstraintGroup *pGroup, const constraint_breakableparams_t &constraint, bool bActivate )
+{
+	m_bBreakable = ( constraint.forceLimit != 0.0f && constraint.forceLimit < UNBREAKABLE_LIMIT ) || ( constraint.torqueLimit != 0.0f && constraint.torqueLimit < UNBREAKABLE_LIMIT ) || ( constraint.bodyMassScale[0] != 1.0f && constraint.bodyMassScale[0] != 0.0f ) || ( constraint.bodyMassScale[1] != 1.0f && constraint.bodyMassScale[1] != 0.0f );
+	if ( m_bBreakable )
+	{
+		const float flForceLimit = constraint.forceLimit * SOURCE_TO_IVP;
+		const float flTorqueLimit = constraint.torqueLimit * DEGREES_TO_RADIANS;
+		m_flForceLimit = flForceLimit <= 0.0f ? UNBREAKABLE_LIMIT : flForceLimit;
+		m_flTorqueLimit = flTorqueLimit <= 0.0f ? UNBREAKABLE_LIMIT : flTorqueLimit;
+		for ( int i = 0; i < 2; ++i )
+			m_BodyMassScale[i] = constraint.bodyMassScale[i] <= 0.0f ? 1.0f : constraint.bodyMassScale[i];
+	}
+
+	if ( !pGroup )
+	{
+		m_pPrivateGroup = new CPhysicsConstraintGroup( m_pEnvironment, CPhysicsConstraintGroup::BASE_ITERATIONS, PRIVATE_MIN_ERROR_TICKS, PRIVATE_ERROR_TOLERANCE );
+		pGroup = m_pPrivateGroup;
+	}
+
+	m_pGroup = pGroup;
+	m_pGroup->AddConstraint( this );
+	if ( m_pPrivateGroup && bActivate )
+		m_pPrivateGroup->Activate();
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateRagdoll( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_ragdollparams_t &ragdoll )
+{
+	int nFreeAxis = -1, nFreeCount = 0;
+	for ( int i = 0; i < 3; ++i )
 	{
 		if ( ragdoll.axes[i].minRotation != ragdoll.axes[i].maxRotation )
 		{
-			dofIndex = i;
-			nDOF++;
+			nFreeAxis = i;
+			++nFreeCount;
 		}
 	}
 
-	// found multiple degrees of freedom
-	if ( nDOF != 1 )
+	if ( nFreeCount == 1 )
+	{
+		matrix3x4_t referenceMatrix, world;
+		if ( pReference )
+			pReference->GetPositionMatrix( &referenceMatrix );
+		else
+			SetIdentity( referenceMatrix );
+		ConcatenateMatrices( referenceMatrix, ragdoll.constraintToReference, world );
+
+		constraint_limitedhingeparams_t hinge;
+		hinge.worldPosition = ToSource( MatrixColumn( world, 3 ) );
+		hinge.worldAxisDirection = ToSource( MatrixColumn( world, nFreeAxis ) );
+
+		Vector perpendicular( 0.0f, 0.0f, 0.0f );
+		perpendicular[( nFreeAxis + 1 ) % 3] = 1.0f;
+		hinge.referencePerpAxisDirection = perpendicular;
+		hinge.attachedPerpAxisDirection = MatrixRotateVector( ragdoll.constraintToAttached, MatrixInverseRotateVector( ragdoll.constraintToReference, perpendicular ) );
+
+		hinge.hingeAxis = ragdoll.axes[nFreeAxis];
+		hinge.hingeAxis.torque = ( ragdoll.axes[nFreeAxis].torque * ( pReference ? pReference->GetMass() : 0.0f ) ) * RADIANS_TO_DEGREES;
+		if ( !ragdoll.useClockwiseRotations )
+		{
+			hinge.hingeAxis.minRotation = -ragdoll.axes[nFreeAxis].maxRotation;
+			hinge.hingeAxis.maxRotation = -ragdoll.axes[nFreeAxis].minRotation;
+		}
+		hinge.constraint = ragdoll.constraint;
+		hinge.constraint.strength = 1.0f;
+		return CreateHinge( pEnvironment, pReference, pAttached, pGroup, hinge );
+	}
+
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_RAGDOLL );
+	pConstraint->BuildRagdoll( ragdoll );
+	pConstraint->Initialize( pGroup, ragdoll.constraint, ragdoll.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateHinge( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_limitedhingeparams_t &hinge )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_HINGE );
+	pConstraint->BuildHinge( hinge );
+	pConstraint->Initialize( pGroup, hinge.constraint, hinge.constraint.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateFixed( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_fixedparams_t &fixed )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_FIXED );
+	b3WeldJointDef &def = pConstraint->m_Definition.m_Weld;
+	def = b3DefaultWeldJointDef();
+	def.base.localFrameA = MatrixToTransform( fixed.attachedRefXform );
+	def.base.localFrameB = b3Transform_identity;
+	def.base.constraintHertz *= std::max( fixed.constraint.strength, 0.0f );
+	pConstraint->m_nJointType = b3_weldJoint;
+	pConstraint->m_AttachedRefXform = fixed.attachedRefXform;
+	pConstraint->Initialize( pGroup, fixed.constraint, fixed.constraint.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateSliding( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_slidingparams_t &sliding )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_SLIDING );
+	b3PrismaticJointDef &def = pConstraint->m_Definition.m_Prismatic;
+	def = b3DefaultPrismaticJointDef();
+
+	const b3Transform attachedToReference = MatrixToTransform( sliding.attachedRefXform );
+	const b3Transform frameA = { attachedToReference.p, MakeSlideRotation( ToBox3D( sliding.slideAxisRef ) ) };
+	def.base.localFrameA = frameA;
+	def.base.localFrameB = b3MulTransforms( b3InvertTransform( attachedToReference ), frameA );
+	def.base.constraintHertz *= std::max( sliding.constraint.strength, 0.0f );
+
+	const bool bLimited = sliding.limitMin != sliding.limitMax && !IsFullCircle( sliding.limitMin * SOURCE_TO_IVP, sliding.limitMax * SOURCE_TO_IVP );
+	if ( bLimited )
+	{
+		def.enableLimit = true;
+		def.lowerTranslation = std::min( sliding.limitMin, sliding.limitMax );
+		def.upperTranslation = std::max( sliding.limitMin, sliding.limitMax );
+	}
+
+	if ( sliding.friction != 0.0f )
+	{
+		def.enableMotor = true;
+		def.maxMotorForce = std::fabs( sliding.friction );
+		def.motorSpeed = sliding.velocity;
+	}
+
+	pConstraint->m_nJointType = b3_prismaticJoint;
+	pConstraint->m_AttachedRefXform = sliding.attachedRefXform;
+	pConstraint->m_SlideAxis = NormalizeOrZero( ToBox3D( sliding.slideAxisRef ) );
+	if ( pReference && pAttached )
+	{
+		const float flReferenceMass = pReference->GetMass();
+		const float flAttachedMass = pAttached->GetMass();
+		const float flWeight = flReferenceMass == 0.0f ? 1.0f : ( flAttachedMass == 0.0f ? 0.0f : flAttachedMass / ( flAttachedMass + flReferenceMass ) );
+		pConstraint->m_Sliding.Initialize( SourceToIVPDirection( pConstraint->m_SlideAxis ), flWeight, sliding.limitMin * SOURCE_TO_IVP, sliding.limitMax * SOURCE_TO_IVP, bLimited, pConstraint->GetSlidePosition() );
+	}
+	pConstraint->m_Sliding.SetMotor( sliding.velocity * SOURCE_TO_IVP, std::fabs( sliding.friction ) * SOURCE_TO_IVP, sliding.friction != 0.0f );
+	pConstraint->Initialize( pGroup, sliding.constraint, sliding.constraint.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateBallsocket( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_ballsocketparams_t &ballsocket )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_BALLSOCKET );
+	b3SphericalJointDef &def = pConstraint->m_Definition.m_Spherical;
+	def = b3DefaultSphericalJointDef();
+	def.base.localFrameA = { ToBox3D( ballsocket.constraintPosition[0] ), b3Quat_identity };
+	def.base.localFrameB = { ToBox3D( ballsocket.constraintPosition[1] ), b3Quat_identity };
+	def.base.constraintHertz *= std::max( ballsocket.constraint.strength, 0.0f );
+	pConstraint->m_nJointType = b3_sphericalJoint;
+	pConstraint->m_Anchors[0] = ToBox3D( ballsocket.constraintPosition[0] );
+	pConstraint->m_Anchors[1] = ToBox3D( ballsocket.constraintPosition[1] );
+	pConstraint->Initialize( pGroup, ballsocket.constraint, ballsocket.constraint.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateEmpty( CPhysicsEnvironment *pEnvironment )
+{
+	return new CPhysicsConstraint( pEnvironment, nullptr, nullptr, CONSTRAINT_NONE );
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreateLength( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_lengthparams_t &length )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_LENGTH );
+	const b3Vec3 anchors[2] = { SourceToIVP( length.objectPosition[0] ), SourceToIVP( length.objectPosition[1] ) };
+	pConstraint->m_Length.Initialize( anchors, length.minLength * SOURCE_TO_IVP, length.totalLength * SOURCE_TO_IVP, length.constraint.strength );
+	pConstraint->m_Definition.m_Filter = b3DefaultFilterJointDef();
+	pConstraint->m_nJointType = b3_filterJoint;
+	pConstraint->Initialize( pGroup, length.constraint, length.constraint.isActive );
+	return pConstraint;
+}
+
+CPhysicsConstraint *CPhysicsConstraint::CreatePulley( CPhysicsEnvironment *pEnvironment, CPhysicsObject *pReference, CPhysicsObject *pAttached, CPhysicsConstraintGroup *pGroup, const constraint_pulleyparams_t &pulley )
+{
+	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pEnvironment, pReference, pAttached, CONSTRAINT_PULLEY );
+	const b3Vec3 anchors[2] = { SourceToIVP( pulley.objectPosition[0] ), SourceToIVP( pulley.objectPosition[1] ) };
+	const b3Vec3 pulleys[2] = { SourceToIVP( pulley.pulleyPosition[0] ), SourceToIVP( pulley.pulleyPosition[1] ) };
+	pConstraint->m_Pulley.Initialize( anchors, pulleys, pulley.totalLength * SOURCE_TO_IVP, pulley.gearRatio, pulley.constraint.strength, pulley.isRigid );
+	pConstraint->m_Definition.m_Filter = b3DefaultFilterJointDef();
+	pConstraint->m_nJointType = b3_filterJoint;
+	pConstraint->Initialize( pGroup, pulley.constraint, pulley.constraint.isActive );
+	return pConstraint;
+}
+
+void CPhysicsConstraint::BuildHinge( const constraint_limitedhingeparams_t &hinge )
+{
+	b3RevoluteJointDef &def = m_Definition.m_Revolute;
+	def = b3DefaultRevoluteJointDef();
+	def.base.constraintHertz *= std::max( hinge.constraint.strength, 0.0f );
+	m_nJointType = b3_revoluteJoint;
+
+	if ( m_pReference )
+	{
+		const b3WorldTransform transformA = b3Body_GetTransform( m_pReference->GetBody() );
+		const b3WorldTransform transformB = b3Body_GetTransform( m_pAttached->GetBody() );
+		const b3Vec3 axis = NormalizeOrZero( ToBox3D( hinge.worldAxisDirection ) );
+		const b3Vec3 axisA = b3InvRotateVector( transformA.q, axis );
+		const b3Vec3 axisB = b3InvRotateVector( transformB.q, axis );
+
+		b3Vec3 perpendicularA = NormalizeOrZero( ToBox3D( hinge.referencePerpAxisDirection ) );
+		if ( b3LengthSquared( perpendicularA ) == 0.0f )
+			perpendicularA = b3Perp( axisA );
+
+		b3Vec3 perpendicularB = NormalizeOrZero( ToBox3D( hinge.attachedPerpAxisDirection ) );
+		if ( b3LengthSquared( perpendicularB ) == 0.0f )
+			perpendicularB = b3InvRotateVector( transformB.q, b3RotateVector( transformA.q, perpendicularA ) );
+
+		def.base.localFrameA = { GetWorldLocal( m_pReference->GetBody(), hinge.worldPosition ), MakeFrameRotation( perpendicularA, axisA ) };
+		def.base.localFrameB = { GetWorldLocal( m_pAttached->GetBody(), hinge.worldPosition ), MakeFrameRotation( perpendicularB, axisB ) };
+	}
+
+	const constraint_axislimit_t &axis = hinge.hingeAxis;
+	if ( axis.minRotation != axis.maxRotation )
+	{
+		const float flLower = axis.minRotation * DEGREES_TO_RADIANS;
+		const float flUpper = axis.maxRotation * DEGREES_TO_RADIANS;
+		if ( !IsFullCircle( flLower, flUpper ) )
+		{
+			def.enableLimit = true;
+			def.lowerAngle = -flUpper;
+			def.upperAngle = -flLower;
+		}
+	}
+
+	if ( axis.torque != 0.0f )
+	{
+		def.enableMotor = true;
+		def.maxMotorTorque = ( std::fabs( axis.torque ) * DEGREES_TO_RADIANS ) * IVP_TO_SOURCE_SQUARED;
+		def.motorSpeed = -( axis.angularVelocity * DEGREES_TO_RADIANS );
+	}
+}
+
+void CPhysicsConstraint::BuildRagdoll( const constraint_ragdollparams_t &ragdoll )
+{
+	m_bOnlyAngularLimits = ragdoll.onlyAngularLimits;
+
+	float lower[3], upper[3], range[3];
+	int nFree = 0, nFreeAxis = 0;
+	for ( int i = 0; i < 3; ++i )
+	{
+		const constraint_axislimit_t &axis = ragdoll.axes[IVP_TO_SOURCE_AXIS[i]];
+		float flLower = i == 1 ? axis.maxRotation * -DEGREES_TO_RADIANS : axis.minRotation * DEGREES_TO_RADIANS;
+		float flUpper = i == 1 ? axis.minRotation * -DEGREES_TO_RADIANS : axis.maxRotation * DEGREES_TO_RADIANS;
+		if ( ragdoll.useClockwiseRotations )
+		{
+			const float flSwap = flLower;
+			flLower = -flUpper;
+			flUpper = -flSwap;
+		}
+		lower[i] = flLower;
+		upper[i] = flUpper;
+		range[i] = flUpper - flLower;
+		if ( range[i] > MIN_AXIS_RANGE )
+		{
+			++nFree;
+			nFreeAxis = i;
+		}
+	}
+
+	b3Vec3 columns[2][3];
+	ConvertRagdollAxes( ragdoll.constraintToReference, columns[0] );
+	ConvertRagdollAxes( ragdoll.constraintToAttached, columns[1] );
+	m_RagdollFrames.m_Origins[0] = SourceToIVP( MatrixColumn( ragdoll.constraintToReference, 3 ) );
+	m_RagdollFrames.m_Origins[1] = SourceToIVP( MatrixColumn( ragdoll.constraintToAttached, 3 ) );
+
+	int nTwist = 0, nCone = 2, nPlane = 1;
+	if ( nFree == 1 )
+	{
+		nCone = nFreeAxis;
+		nTwist = ( nFreeAxis + 1 ) % 3;
+		nPlane = ( nFreeAxis + 2 ) % 3;
+	}
+	else if ( nFree >= 2 )
+	{
+		nTwist = SelectTwistAxis( columns );
+		const int nNext = ( nTwist + 1 ) % 3, nPrevious = ( nTwist + 2 ) % 3;
+		nCone = range[nNext] > range[nPrevious] ? nNext : nPrevious;
+		nPlane = nCone == nNext ? nPrevious : nNext;
+	}
+
+	if ( nFree >= 1 )
+		RotateRagdollAxes( columns[0], nCone, ( upper[nCone] + lower[nCone] ) * 0.5f );
+
+	m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_TWIST] = nTwist;
+	m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_CONE] = nCone;
+	m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_PLANE] = nPlane;
+	for ( int i = 0; i < 2; ++i )
+		StoreRagdollRows( i, columns[i] );
+	UpdateRagdollSolverAxes();
+
+	float ( &limits )[CRagdollSolver::SLOT_COUNT][2] = m_RagdollLimits;
+	limits[CRagdollSolver::SLOT_TWIST][0] = 0.0f;
+	limits[CRagdollSolver::SLOT_TWIST][1] = 0.0f;
+	limits[CRagdollSolver::SLOT_CONE][0] = -LOCKED_CONE_ANGLE;
+	limits[CRagdollSolver::SLOT_CONE][1] = LOCKED_CONE_ANGLE;
+	limits[CRagdollSolver::SLOT_PLANE][0] = 0.0f;
+	limits[CRagdollSolver::SLOT_PLANE][1] = 0.0f;
+	if ( nFree == 1 )
+	{
+		float flConeRange = range[nCone];
+		if ( PI < flConeRange && flConeRange < TWO_PI )
+			flConeRange = PI;
+		limits[CRagdollSolver::SLOT_CONE][0] = flConeRange * -0.5f;
+		limits[CRagdollSolver::SLOT_CONE][1] = flConeRange * 0.5f;
+	}
+	else if ( nFree >= 2 )
+	{
+		limits[CRagdollSolver::SLOT_TWIST][0] = -upper[nTwist];
+		limits[CRagdollSolver::SLOT_TWIST][1] = -lower[nTwist];
+		limits[CRagdollSolver::SLOT_CONE][0] = range[nCone] * -0.5f;
+		limits[CRagdollSolver::SLOT_CONE][1] = range[nCone] * 0.5f;
+		limits[CRagdollSolver::SLOT_PLANE][0] = lower[nPlane];
+		limits[CRagdollSolver::SLOT_PLANE][1] = upper[nPlane];
+	}
+
+	bool limited[CRagdollSolver::SLOT_COUNT];
+	for ( int i = 0; i < CRagdollSolver::SLOT_COUNT; ++i )
+		limited[i] = !IsFullCircle( limits[i][0], limits[i][1] ) && limits[i][1] - limits[i][0] < TWO_PI;
+
+	CRagdollSolver::Limit_t &twist = m_Ragdoll.GetLimit( CRagdollSolver::SLOT_TWIST );
+	CRagdollSolver::Limit_t &cone = m_Ragdoll.GetLimit( CRagdollSolver::SLOT_CONE );
+	CRagdollSolver::Limit_t &plane = m_Ragdoll.GetLimit( CRagdollSolver::SLOT_PLANE );
+	twist.m_flLower = limits[CRagdollSolver::SLOT_TWIST][0];
+	twist.m_flUpper = limits[CRagdollSolver::SLOT_TWIST][1];
+	twist.m_bLimited = limited[CRagdollSolver::SLOT_TWIST];
+	const float flConeHalfRange = limits[CRagdollSolver::SLOT_CONE][1];
+	cone.m_flLower = std::cos( flConeHalfRange );
+	cone.m_flUpper = CONE_UPPER_BOUND;
+	cone.m_bLimited = limited[CRagdollSolver::SLOT_CONE];
+	plane.m_flLower = -std::sin( limits[CRagdollSolver::SLOT_PLANE][1] );
+	plane.m_flUpper = -std::sin( limits[CRagdollSolver::SLOT_PLANE][0] );
+	plane.m_bLimited = limited[CRagdollSolver::SLOT_PLANE];
+
+	const float flReferenceMass = m_pReference ? m_pReference->GetMass() : 0.0f;
+	float flMaxFriction = 0.0f;
+	for ( int i = 0; i < CRagdollSolver::SLOT_COUNT; ++i )
+	{
+		const constraint_axislimit_t &axis = ragdoll.axes[IVP_TO_SOURCE_AXIS[m_RagdollFrames.m_SlotAxes[i]]];
+		CRagdollSolver::Limit_t &limit = m_Ragdoll.GetLimit( static_cast<CRagdollSolver::Slot_t>( i ) );
+		const float flFriction = flReferenceMass * axis.torque;
+		limit.m_flMaxTorque = std::fabs( flFriction );
+		limit.m_flTargetSpeed = axis.angularVelocity * DEGREES_TO_RADIANS;
+		limit.m_bFriction = flFriction != 0.0f;
+		flMaxFriction = std::max( flMaxFriction, limit.m_flMaxTorque );
+	}
+
+	if ( m_bOnlyAngularLimits )
+	{
+		m_Definition.m_Filter = b3DefaultFilterJointDef();
+		m_nJointType = b3_filterJoint;
+		return;
+	}
+
+	b3SphericalJointDef &def = m_Definition.m_Spherical;
+	def = b3DefaultSphericalJointDef();
+	def.base.localFrameA = GetRagdollFrame( 0 );
+	def.base.localFrameB = GetRagdollFrame( 1 );
+	m_nJointType = b3_sphericalJoint;
+	m_Ragdoll.SetPlaneOnly( true );
+
+	if ( twist.m_bLimited )
+	{
+		def.enableTwistLimit = true;
+		def.lowerTwistAngle = -twist.m_flUpper;
+		def.upperTwistAngle = -twist.m_flLower;
+	}
+
+	if ( cone.m_bLimited )
+	{
+		def.enableConeLimit = true;
+		def.coneAngle = std::min( flConeHalfRange, 0.5f * PI );
+	}
+
+	if ( flMaxFriction != 0.0f )
+	{
+		def.enableMotor = true;
+		def.maxMotorTorque = flMaxFriction * IVP_TO_SOURCE_SQUARED;
+		def.motorVelocity = b3Vec3_zero;
+	}
+}
+
+void CPhysicsConstraint::StoreRagdollRows( int nBody, const b3Vec3 columns[3] )
+{
+	b3Vec3 *rows = m_RagdollFrames.m_Rows[nBody];
+	rows[RagdollFrames_t::ROW_TWIST] = columns[m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_TWIST]];
+	rows[RagdollFrames_t::ROW_PLANE] = columns[m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_PLANE]];
+	rows[RagdollFrames_t::ROW_CONE] = columns[m_RagdollFrames.m_SlotAxes[CRagdollSolver::SLOT_CONE]];
+}
+
+int CPhysicsConstraint::SelectTwistAxis( const b3Vec3 columns[2][3] ) const
+{
+	if ( !m_pReference )
+		return 0;
+
+	const CPhysicsObject *pObjects[2] = { m_pReference, m_pAttached };
+	b3Vec3 levers[2];
+	for ( int i = 0; i < 2; ++i )
+	{
+		const DoubleMatrix3_t &rotation = pObjects[i]->GetCoreRotation();
+		const DoubleVec3_t position = pObjects[i]->GetCorePosition();
+		const DoubleVec3_t anchor = Rotate( rotation, m_RagdollFrames.m_Origins[i] ) + ( Rotate( rotation, pObjects[i]->GetShift() ) + position );
+		levers[i] = ToFloat( anchor - position );
+	}
+
+	const DoubleMatrix3_t &referenceRotation = m_pReference->GetCoreRotation();
+	const DoubleMatrix3_t &attachedRotation = m_pAttached->GetCoreRotation();
+	const b3Vec3 inverseInertia = m_pReference->GetCoreInverseInertia();
+	int nBest = 0;
+	float flBest = -1.0f;
+	for ( int i = 0; i < 3; ++i )
+	{
+		const b3Vec3 a = ToFloat( Rotate( referenceRotation, columns[0][i] ) );
+		const b3Vec3 b = ToFloat( Rotate( attachedRotation, columns[1][i] ) );
+		float flAngular = 0.0f;
+		if ( m_pReference->IsMoveable() )
+		{
+			for ( const b3Vec3 &row : { RotateRows( referenceRotation, a ), RotateRows( attachedRotation, b3MulSV( -1.0f, a ) ) } )
+			{
+				const b3Vec3 response = { row.x * inverseInertia.x, row.y * inverseInertia.y, row.z * inverseInertia.z };
+				flAngular = ( 0.0f + row.y * response.y ) + ( ( row.z * response.z + flAngular ) + row.x * response.x );
+			}
+		}
+
+		const float flMetric = ( ( GetLeverSquared( levers[0], a ) * m_pReference->GetInvMass() ) + flAngular ) + ( GetLeverSquared( levers[1], b ) * m_pAttached->GetInvMass() );
+		if ( flMetric > flBest )
+		{
+			nBest = i;
+			flBest = flMetric;
+		}
+	}
+	return nBest;
+}
+
+void CPhysicsConstraint::UpdateRagdollSolverAxes()
+{
+	for ( int i = 0; i < 2; ++i )
+		m_Ragdoll.SetAxes( i, m_RagdollFrames.m_Rows[i][RagdollFrames_t::ROW_TWIST], m_RagdollFrames.m_Rows[i][RagdollFrames_t::ROW_CONE] );
+}
+
+b3Transform CPhysicsConstraint::GetRagdollFrame( int nBody ) const
+{
+	const b3Vec3 *rows = m_RagdollFrames.m_Rows[nBody];
+	return { IVPToSource( m_RagdollFrames.m_Origins[nBody] ), MakeFrameRotation( IVPToSourceAxis( rows[RagdollFrames_t::ROW_CONE] ), IVPToSourceAxis( rows[RagdollFrames_t::ROW_TWIST] ) ) };
+}
+
+void CPhysicsConstraint::PrepareBodies( ConstraintBody_t bodies[2], float scales[2] ) const
+{
+	CPhysicsObject *const objects[2] = { m_pReference, m_pAttached };
+	for ( int i = 0; i < 2; ++i )
+	{
+		ConstraintBody_t &body = bodies[i];
+		body.m_pObject = objects[i];
+		body.m_bDynamic = objects[i]->IsMoveable();
+		body.m_flInverseMass = objects[i]->GetInvMass();
+		body.m_InverseInertia = objects[i]->GetCoreInverseInertia();
+		scales[i] = 1.0f;
+		if ( !m_bBreakable || !body.m_bDynamic || m_BodyMassScale[i] == 1.0f || !( m_BodyMassScale[i] > 0.0f ) )
+			continue;
+
+		float flScale = m_BodyMassScale[i];
+		const float flMass = objects[i]->GetMass();
+		if ( flMass * flScale > MAX_SCALED_MASS )
+			flScale = MAX_SCALED_MASS / flMass;
+		const float flInverseScale = 1.0f / flScale;
+		scales[i] = flScale;
+		body.m_flInverseMass *= flInverseScale;
+		body.m_InverseInertia = b3MulSV( flInverseScale, body.m_InverseInertia );
+	}
+}
+
+template<typename Function>
+void CPhysicsConstraint::RunRows( Function function )
+{
+	if ( !m_pReference || m_pReference == m_pAttached )
+		return;
+
+	ConstraintBody_t bodies[2];
+	float scales[2];
+	PrepareBodies( bodies, scales );
+	if ( !m_bBreakable || m_Ragdoll.IsPlaneOnly() )
+	{
+		function( bodies );
+		return;
+	}
+
+	b3Vec3 speeds[2], rotationSpeeds[2];
+	for ( int i = 0; i < 2; ++i )
+	{
+		speeds[i] = bodies[i].m_pObject->GetCoreVelocity();
+		rotationSpeeds[i] = bodies[i].m_pObject->GetCoreAngularVelocity();
+	}
+
+	function( bodies );
+
+	bool bBroken = false;
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( !bodies[i].m_bDynamic )
+			continue;
+
+		const float flMass = bodies[i].m_pObject->GetMass() * scales[i];
+		const b3Vec3 linear = b3Sub( bodies[i].m_pObject->GetCoreVelocity(), speeds[i] );
+		const b3Vec3 angular = b3Sub( bodies[i].m_pObject->GetCoreAngularVelocity(), rotationSpeeds[i] );
+		const Vector inertia = bodies[i].m_pObject->GetInertia();
+		const b3Vec3 momentum = { angular.x * inertia.x * scales[i], angular.y * inertia.z * scales[i], angular.z * inertia.y * scales[i] };
+		if ( m_flForceLimit * m_flForceLimit <= b3LengthSquared( linear ) * flMass || m_flTorqueLimit * m_flTorqueLimit <= b3LengthSquared( momentum ) )
+			bBroken = true;
+	}
+
+	if ( bBroken && m_pGroup && m_pGroup->IsActive() )
+	{
+		if ( IPhysicsConstraintEvent *pHandler = m_pEnvironment->GetConstraintEventHandler() )
+			pHandler->ConstraintBroken( this );
+	}
+
+	if ( m_pGroup && m_pGroup->IsActive() )
+		return;
+
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( !bodies[i].m_bDynamic )
+			continue;
+
+		bodies[i].m_pObject->SetCoreVelocity( speeds[i] );
+		bodies[i].m_pObject->SetCoreAngularVelocity( rotationSpeeds[i] );
+	}
+}
+
+void CPhysicsConstraint::SetupRows( const ConstraintStep_t &step )
+{
+	if ( m_nType == CONSTRAINT_PULLEY )
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Pulley.Setup( bodies, step ); } );
+	else if ( m_nType == CONSTRAINT_LENGTH )
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Length.Setup( bodies, step ); } );
+	else if ( m_nType == CONSTRAINT_SLIDING )
+	{
+		if ( m_Sliding.NeedsSolve() )
+		{
+			const float flPosition = GetSlidePosition();
+			RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Sliding.Setup( bodies, step, flPosition ); } );
+		}
+	}
+	else
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Ragdoll.Setup( bodies, step ); } );
+
+	if ( !HasJoint() || m_nJointType != b3_sphericalJoint )
+		return;
+
+	const b3SphericalJointDef &def = m_Definition.m_Spherical;
+	if ( def.enableConeLimit )
+		b3SphericalJoint_SetConeLimit( m_Joint, std::min( m_Ragdoll.GetSwingLimit(), 0.5f * PI ) );
+
+	if ( def.enableTwistLimit )
+	{
+		float flOffset = b3SphericalJoint_GetTwistAngle( m_Joint ) + m_Ragdoll.GetTwist();
+		flOffset -= flOffset > PI ? TWO_PI : ( flOffset < -PI ? -TWO_PI : 0.0f );
+		b3SphericalJoint_SetTwistLimits( m_Joint, def.lowerTwistAngle + flOffset, def.upperTwistAngle + flOffset );
+	}
+}
+
+void CPhysicsConstraint::SolveRows( float flAlpha, float flBeta, const ConstraintStep_t &step )
+{
+	if ( m_nType == CONSTRAINT_PULLEY )
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Pulley.Solve( bodies, flAlpha, flBeta, step ); } );
+	else if ( m_nType == CONSTRAINT_LENGTH )
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Length.Solve( bodies, flAlpha, flBeta, step ); } );
+	else if ( m_nType == CONSTRAINT_SLIDING )
+	{
+		if ( m_Sliding.NeedsSolve() )
+			RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Sliding.Solve( bodies, flAlpha, flBeta, step ); } );
+	}
+	else if ( m_Ragdoll.NeedsSolve() )
+		RunRows( [&]( ConstraintBody_t bodies[2] ) { m_Ragdoll.Solve( bodies, flAlpha, flBeta, step ); } );
+}
+
+void CPhysicsConstraint::DetachObjects()
+{
+	if ( !m_pReference )
+		return;
+
+	m_pReference->DetachConstraint( this );
+	if ( m_pAttached != m_pReference )
+		m_pAttached->DetachConstraint( this );
+	m_pReference->QueueStiffnessUpdate();
+	m_pAttached->QueueStiffnessUpdate();
+	m_pReference = nullptr;
+	m_pAttached = nullptr;
+}
+
+void CPhysicsConstraint::NotifyWokenObjects() const
+{
+	for ( CPhysicsObject *pObject : { m_pReference, m_pAttached } )
+	{
+		if ( pObject && !pObject->IsStatic() && b3Body_IsAwake( pObject->GetBody() ) )
+			m_pEnvironment->NotifyWoken( pObject );
+	}
+}
+
+void CPhysicsConstraint::CreateJoint()
+{
+	if ( HasJoint() || !m_pReference || m_pReference == m_pAttached )
+		return;
+
+	JointDef_t def = m_Definition;
+	b3JointDef &base = GetBaseDefinition( def, m_nJointType );
+	base.bodyIdA = m_pReference->GetBody();
+	base.bodyIdB = m_pAttached->GetBody();
+	base.userData = this;
+	base.collideConnected = true;
+
+	const b3WorldId world = m_pEnvironment->GetWorld();
+	switch ( m_nJointType )
+	{
+	case b3_revoluteJoint:
+		if ( m_nType == CONSTRAINT_HINGE )
+			def.m_Revolute.enableMotor = false;
+		m_Joint = b3CreateRevoluteJoint( world, &def.m_Revolute );
+		break;
+	case b3_prismaticJoint:
+		def.m_Prismatic.enableLimit = false;
+		def.m_Prismatic.enableMotor = false;
+		m_Joint = b3CreatePrismaticJoint( world, &def.m_Prismatic );
+		break;
+	case b3_weldJoint:
+		m_Joint = b3CreateWeldJoint( world, &def.m_Weld );
+		break;
+	case b3_sphericalJoint:
+		m_Joint = b3CreateSphericalJoint( world, &def.m_Spherical );
+		break;
+	default:
+		m_Joint = b3CreateFilterJoint( world, &def.m_Filter );
+		break;
+	}
+
+	if ( m_bBreakable && m_nJointType != b3_filterJoint )
+	{
+		m_flBreakMass = -1.0f;
+		UpdateBreakThresholds();
+		m_pEnvironment->AddBreakableConstraint( this );
+	}
+	NotifyWokenObjects();
+	m_pReference->QueueStiffnessUpdate();
+	m_pAttached->QueueStiffnessUpdate();
+}
+
+void CPhysicsConstraint::DestroyJoint( bool bWakeAttached )
+{
+	if ( !HasJoint() )
+		return;
+
+	b3DestroyJoint( m_Joint, bWakeAttached );
+	m_Joint = b3_nullJointId;
+	if ( m_bBreakable )
+		m_pEnvironment->RemoveBreakableConstraint( this );
+	if ( bWakeAttached )
+		NotifyWokenObjects();
+	for ( CPhysicsObject *pObject : { m_pReference, m_pAttached } )
+	{
+		if ( pObject )
+			pObject->QueueStiffnessUpdate();
+	}
+}
+
+void CPhysicsConstraint::ApplyHingeServo( const ConstraintStep_t &step )
+{
+	const b3RevoluteJointDef &def = m_Definition.m_Revolute;
+	if ( m_nType != CONSTRAINT_HINGE || !def.enableMotor || !HasJoint() )
+		return;
+
+	CPhysicsObject *const objects[2] = { m_pReference, m_pAttached };
+	const b3Vec3 local = b3RotateVector( b3Joint_GetLocalFrameB( m_Joint ).q, b3Vec3_axisZ );
+	const b3Vec3 attachedAxis = { local.x, -local.z, local.y };
+	const b3Vec3 axes[2] = { m_pReference->IVPToCore( m_pAttached->CoreToIVP( attachedAxis ) ), attachedAxis };
+	b3Vec3 responses[2] = { b3Vec3_zero, b3Vec3_zero };
+	float flInverseMass = 0.0f;
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( !objects[i]->IsMoveable() )
+			continue;
+
+		const b3Vec3 inverseInertia = objects[i]->GetCoreInverseInertia();
+		responses[i] = { inverseInertia.x * axes[i].x, inverseInertia.y * axes[i].y, inverseInertia.z * axes[i].z };
+		flInverseMass += b3Dot( axes[i], responses[i] );
+	}
+	if ( !( flInverseMass > 0.0f ) )
+		return;
+
+	float flError = m_flServoAngle - b3RevoluteJoint_GetAngle( m_Joint );
+	flError -= flError > PI ? TWO_PI : ( flError < -PI ? -TWO_PI : 0.0f );
+	const float flSpeed = b3Dot( axes[1], m_pAttached->GetCoreAngularVelocity() ) - b3Dot( axes[0], m_pReference->GetCoreAngularVelocity() );
+	const float flMaxImpulse = ( def.maxMotorTorque / IVP_TO_SOURCE_SQUARED ) * step.m_flTimestep;
+	float flImpulse = ( SERVO_GAIN * flError * step.m_flInverseTimestep - flSpeed ) / flInverseMass;
+	float flFraction = 1.0f;
+	if ( std::fabs( flImpulse ) > flMaxImpulse )
+		flFraction = flMaxImpulse / std::fabs( flImpulse );
+	flImpulse *= flFraction;
+
+	m_flServoAngle += def.motorSpeed * step.m_flTimestep - ( 1.0f - flFraction ) * flError;
+	m_flServoAngle -= m_flServoAngle > PI ? TWO_PI : ( m_flServoAngle < -PI ? -TWO_PI : 0.0f );
+
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( !objects[i]->IsMoveable() )
+			continue;
+
+		const float flSigned = i == 0 ? -flImpulse : flImpulse;
+		objects[i]->SetCoreAngularVelocity( b3MulAdd( objects[i]->GetCoreAngularVelocity(), flSigned, responses[i] ) );
+	}
+}
+
+void CPhysicsConstraint::UpdateJointAnchor()
+{
+	JointDef_t def = m_Definition;
+	b3JointDef &base = GetBaseDefinition( def, m_nJointType );
+	DecoupleJointAnchor( base, m_pReference, m_pAttached, static_cast<float>( GetSolvedJointCount( m_pReference ) ), static_cast<float>( GetSolvedJointCount( m_pAttached ) ), m_nJointType == b3_revoluteJoint );
+	b3Joint_SetLocalFrameA( m_Joint, base.localFrameA );
+	b3Joint_SetLocalFrameB( m_Joint, base.localFrameB );
+}
+
+void CPhysicsConstraint::UpdateStiffnessCoupling()
+{
+	m_StiffnessCoupling[0] = {};
+	m_StiffnessCoupling[1] = {};
+	if ( !HasJoint() || m_nJointType == b3_filterJoint )
+		return;
+
+	if ( m_nJointType == b3_weldJoint || m_nJointType == b3_revoluteJoint )
+		UpdateJointAnchor();
+
+	m_flStiffnessHertz = GetBaseDefinition( m_Definition, m_nJointType ).constraintHertz;
+	const bool bAngular = m_nJointType == b3_weldJoint || m_nJointType == b3_revoluteJoint || m_nJointType == b3_prismaticJoint;
+	const b3BodyId bodies[2] = { m_pReference->GetBody(), m_pAttached->GetBody() };
+	const b3Vec3 anchors[2] = { b3Joint_GetLocalFrameA( m_Joint ).p, b3Joint_GetLocalFrameB( m_Joint ).p };
+	const JointCompliance_t compliance[2] = { GetJointCompliance( bodies[0], anchors[0] ), GetJointCompliance( bodies[1], anchors[1] ) };
+	const b3Matrix3 linear = b3AddMM( compliance[0].m_Linear, compliance[1].m_Linear );
+	const b3Matrix3 angular = b3AddMM( compliance[0].m_Angular, compliance[1].m_Angular );
+	if ( !( b3AbsFloat( b3Det( linear ) ) > 0.0f ) )
+		return;
+
+	const float flHertzSquared = m_flStiffnessHertz * m_flStiffnessHertz;
+	const b3Matrix3 linearStiffness = b3MulSM( flHertzSquared, b3InvertMatrix( linear ) );
+	const b3Matrix3 angularStiffness = bAngular && b3AbsFloat( b3Det( angular ) ) > 0.0f ? b3MulSM( flHertzSquared, b3InvertMatrix( angular ) ) : b3Mat3_zero;
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( b3Body_GetType( bodies[i] ) != b3_dynamicBody )
+			continue;
+
+		const b3Matrix3 basis = b3MakeMatrixFromQuat( b3Body_GetRotation( bodies[i] ) );
+		const b3Matrix3 inverse = b3Transpose( basis );
+		m_StiffnessCoupling[i] = { b3MulMM( b3MulMM( inverse, linearStiffness ), basis ), b3MulMM( b3MulMM( inverse, angularStiffness ), basis ), b3Sub( anchors[i], b3Body_GetMassData( bodies[i] ).center ) };
+	}
+}
+
+void CPhysicsConstraint::ApplyStiffnessBudget()
+{
+	if ( !HasJoint() || m_nJointType == b3_filterJoint )
+		return;
+
+	const float flScale = std::min( m_pReference->GetStiffnessScale(), m_pAttached->GetStiffnessScale() );
+	b3Joint_SetConstraintTuning( m_Joint, m_flStiffnessHertz * std::sqrt( flScale ), GetBaseDefinition( m_Definition, m_nJointType ).constraintDampingRatio );
+}
+
+float CPhysicsConstraint::GetBreakMass( int nBody ) const
+{
+	const float flMass = ( nBody ? m_pAttached : m_pReference )->GetMass();
+	return m_BodyMassScale[nBody] == 1.0f ? flMass : std::min( flMass * m_BodyMassScale[nBody], MAX_SCALED_MASS );
+}
+
+void CPhysicsConstraint::UpdateBreakThresholds()
+{
+	float flMass = FLT_MAX;
+	for ( int i = 0; i < 2; ++i )
+	{
+		if ( ( i ? m_pAttached : m_pReference )->IsMoveable() )
+			flMass = std::min( flMass, GetBreakMass( i ) );
+	}
+
+	const float flSubstepRate = m_pEnvironment->GetSubstepRate();
+	if ( flMass == m_flBreakMass && flSubstepRate == m_flBreakSubstepRate )
+		return;
+
+	m_flBreakMass = flMass;
+	m_flBreakSubstepRate = flSubstepRate;
+	const bool bMoveable = flMass < FLT_MAX;
+	b3Joint_SetForceThreshold( m_Joint, bMoveable && m_flForceLimit < UNBREAKABLE_LIMIT ? ( m_flForceLimit * IVP_TO_SOURCE ) * std::sqrt( flMass ) * flSubstepRate : FLT_MAX );
+	b3Joint_SetTorqueThreshold( m_Joint, bMoveable && m_flTorqueLimit < UNBREAKABLE_LIMIT ? ( m_flTorqueLimit * IVP_TO_SOURCE_SQUARED ) * flSubstepRate : FLT_MAX );
+}
+
+bool CPhysicsConstraint::IsOverloaded( float flTimestep ) const
+{
+	const b3BodyId bodies[2] = { m_pReference->GetBody(), m_pAttached->GetBody() };
+	if ( !b3Body_IsAwake( bodies[0] ) && !b3Body_IsAwake( bodies[1] ) )
 		return false;
 
-	// convert params to hinge
-	pHingeOut->Defaults();
-	pHingeOut->constraint = ragdoll.constraint;
-
-	// get the hinge axis in world space
-	matrix3x4_t refToWorld, constraintToWorld;
-	pReferenceObject->GetPositionMatrix( &refToWorld );
-	ConcatTransforms( refToWorld, ragdoll.constraintToReference, constraintToWorld );
-	// many ragdoll constraints don't set this and the ragdoll solver ignores it
-	// force it to the default
-	pHingeOut->constraint.strength = 1.0f;
-	MatrixGetColumn( constraintToWorld, 3, &pHingeOut->worldPosition );
-	MatrixGetColumn( constraintToWorld, dofIndex, &pHingeOut->worldAxisDirection );
-	pHingeOut->referencePerpAxisDirection.Init();
-	pHingeOut->referencePerpAxisDirection[(dofIndex+1)%3] = 1;
-
-	Vector perpCS;
-	VectorIRotate( pHingeOut->referencePerpAxisDirection, ragdoll.constraintToReference, perpCS );
-	VectorRotate( perpCS, ragdoll.constraintToAttached, pHingeOut->attachedPerpAxisDirection );
-
-	pHingeOut->hingeAxis = ragdoll.axes[dofIndex];
-
-	// Funky math to insure that the friction is preserved after the math that the hinge code uses.
-	pHingeOut->hingeAxis.torque = RAD2DEG( pHingeOut->hingeAxis.torque * pReferenceObject->GetMass() );
-	
-	// need to flip the limits, just flip the axis instead
-	if ( !ragdoll.useClockwiseRotations )
+	const b3Vec3 impulse = b3MulSV( flTimestep, b3Joint_GetConstraintForce( m_Joint ) );
+	const b3Vec3 angularImpulse = b3MulSV( flTimestep, b3Joint_GetConstraintTorque( m_Joint ) );
+	const b3Vec3 anchors[2] = { b3Joint_GetLocalFrameA( m_Joint ).p, b3Joint_GetLocalFrameB( m_Joint ).p };
+	const CPhysicsObject *const objects[2] = { m_pReference, m_pAttached };
+	for ( int i = 0; i < 2; ++i )
 	{
-		float tmp = pHingeOut->hingeAxis.minRotation;
-		pHingeOut->hingeAxis.minRotation = -pHingeOut->hingeAxis.maxRotation;
-		pHingeOut->hingeAxis.maxRotation = -tmp;
-	}
+		if ( !objects[i]->IsMoveable() )
+			continue;
 
-	return true;
+		const float flMass = GetBreakMass( i );
+		const b3Vec3 lever = b3RotateVector( b3Body_GetRotation( bodies[i] ), b3Sub( anchors[i], b3Body_GetLocalCenter( bodies[i] ) ) );
+		const float flSpeed = ( b3Length( impulse ) / flMass ) * SOURCE_TO_IVP;
+		const float flMomentum = b3Length( b3Add( angularImpulse, b3Cross( lever, impulse ) ) ) / IVP_TO_SOURCE_SQUARED;
+		if ( m_flForceLimit * m_flForceLimit <= flSpeed * flSpeed * flMass || m_flTorqueLimit * m_flTorqueLimit <= flMomentum * flMomentum )
+			return true;
+	}
+	return false;
 }
 
-// ragdoll constraint
-void CPhysicsConstraint::InitRagdoll( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_ragdollparams_t &ragdoll )
+float CPhysicsConstraint::GetJointSeparation() const
 {
-	// UNDONE: If this is a hinge parameterized using the ragdoll params, use a hinge instead!
-	constraint_limitedhingeparams_t hinge;
-	if ( ConvertRagdollToHinge( &hinge, ragdoll, m_pObjReference, m_pObjAttached ) )
-	{
-		InitHinge( pEnvironment, constraint_group, hinge );
-		return;
-	}
-	
-	m_constraintType = CONSTRAINT_RAGDOLL;
+	if ( !HasJoint() || m_nJointType == b3_filterJoint )
+		return 0.0f;
 
-	hk_Rigid_Body *ref = (hk_Rigid_Body*)m_pObjReference->GetObject();
-	hk_Rigid_Body *att = (hk_Rigid_Body*)m_pObjAttached->GetObject();
+	if ( m_nJointType != b3_weldJoint )
+		return b3Joint_GetLinearSeparation( m_Joint );
 
-	hk_Limited_Ball_Socket_BP ballsocketBP;
-	ConvertHLLocalMatrixToHavanaLocal( ragdoll.constraintToReference, ballsocketBP.m_transform_os_ks[0] );
-	ConvertHLLocalMatrixToHavanaLocal( ragdoll.constraintToAttached, ballsocketBP.m_transform_os_ks[1] );
-
-	bool breakable = IsBreakableConstraint( ragdoll.constraint );
-
-	int i;
-
-	// BUGBUG: Handle incorrect clockwise rotations here
-	for ( i = 0; i < 3; i++ )
-	{
-		SetupRagdollAxis( i, ragdoll.axes[i], &ballsocketBP );
-	}
-	ballsocketBP.m_constrainTranslation = ragdoll.onlyAngularLimits ? false : true;
-
-	// swap the input limits if they are clockwise (angles are counter-clockwise)
-	if ( ragdoll.useClockwiseRotations )
-	{
-		for ( i = 0; i < 3; i++ )
-		{
-			float tmp = ballsocketBP.m_angular_limits[i].m_min;
-			ballsocketBP.m_angular_limits[i].m_min = -ballsocketBP.m_angular_limits[i].m_max;
-			ballsocketBP.m_angular_limits[i].m_max = -tmp;
-		}
-	}
-
-	hk_Ragdoll_Constraint_BP_Builder r_builder;
-	r_builder.initialize_from_limited_ball_socket_bp( &ballsocketBP, ref, att );
-	hk_Ragdoll_Constraint_BP *bp = (hk_Ragdoll_Constraint_BP  *)r_builder.get_blueprint();  // get non const bp
-	
-	int revAxisMapHK[3];
-	revAxisMapHK[bp->m_axisMap[0]] = 0;
-	revAxisMapHK[bp->m_axisMap[1]] = 1;
-	revAxisMapHK[bp->m_axisMap[2]] = 2;
-	for ( i = 0; i < 3; i++ )
-	{
-		// remap HL axis to IVP axis
-		int ivpAxis = ConvertCoordinateAxisToIVP( i );
-
-		// initialize_from_limited_ball_socket_bp remapped the axes too!  So remap again.
-		int hkAxis = revAxisMapHK[ivpAxis];
-
-		const constraint_axislimit_t &axisData = ragdoll.axes[i];
-		bp->m_limits[hkAxis].set_motor( DEG2RAD(axisData.angularVelocity), axisData.torque * m_pObjReference->GetMass() );
-		bp->m_tau = 1.0f;
-	}
-
-
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Ragdoll_Constraint *pConstraint = new hk_Ragdoll_Constraint( hkEnvironment, bp, ref, att);
-		m_HkConstraint = CreateBreakableConstraint( pConstraint, lcs, ragdoll.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Ragdoll_Constraint( lcs, bp, ref, att);
-	}
-
-	if ( m_HkLCS && ragdoll.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
+	const b3JointDef &base = m_Definition.m_Weld.base;
+	const b3Pos anchorA = b3TransformWorldPoint( b3Body_GetTransform( m_pReference->GetBody() ), base.localFrameA.p );
+	const b3Pos anchorB = b3TransformWorldPoint( b3Body_GetTransform( m_pAttached->GetBody() ), base.localFrameB.p );
+	return b3Length( b3SubPos( anchorB, anchorA ) );
 }
 
-// hinge constraint
-void CPhysicsConstraint::InitHinge( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_limitedhingeparams_t &hinge )
+void CPhysicsConstraint::ObjectDestroyed( CPhysicsObject *pObject )
 {
-	m_constraintType = CONSTRAINT_HINGE;
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
+	const bool bNotify = pObject == m_pReference ? m_bListenerRegistered[0] : m_bListenerRegistered[1];
+	DetachObjects();
+	DestroyJoint( false );
+	if ( m_pGroup )
+	{
+		m_pGroup->ObjectDestroyed( pObject );
+		m_pGroup->RemoveConstraint( this );
+	}
+	m_pGroup = nullptr;
+	delete m_pPrivateGroup;
+	m_pPrivateGroup = nullptr;
 
-	bool breakable = IsBreakableConstraint( hinge.constraint );
-
-	hk_Hinge_BP_Builder builder;
-
-	IVP_U_Point axisIVP_ws, axisPerpIVP_os, axisStartIVP_ws, axisStartIVP_os;
-	
-	ConvertDirectionToIVP( hinge.worldAxisDirection, axisIVP_ws );
-	builder.set_axis_ws( (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject(), vec(axisIVP_ws) );
-	builder.set_position_os( 0, TransformHLWorldToHavanaLocal( hinge.worldPosition, m_pObjReference->GetObject() ) );
-	builder.set_position_os( 1, TransformHLWorldToHavanaLocal( hinge.worldPosition, m_pObjAttached->GetObject() ) );
-
-	ConvertDirectionToIVP( hinge.referencePerpAxisDirection, axisPerpIVP_os );
-	builder.set_axis_perp_os( 0, vec(axisPerpIVP_os) );
-	ConvertDirectionToIVP( hinge.attachedPerpAxisDirection, axisPerpIVP_os );
-	builder.set_axis_perp_os( 1, vec(axisPerpIVP_os) );
-	
-	builder.set_tau( hinge.constraint.strength );
-	// torque is an impulse radians/sec * inertia
-	if ( hinge.hingeAxis.torque != 0 )
-	{
-		builder.set_angular_motor( DEG2RAD(hinge.hingeAxis.angularVelocity), DEG2RAD(hinge.hingeAxis.torque) );
-	}
-	if ( hinge.hingeAxis.minRotation != hinge.hingeAxis.maxRotation )
-	{
-		builder.set_angular_limits( DEG2RAD(hinge.hingeAxis.minRotation), DEG2RAD(hinge.hingeAxis.maxRotation) );
-	}
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Hinge_Constraint *pHinge = new hk_Hinge_Constraint( hkEnvironment, builder.get_blueprint(), (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-		m_HkConstraint = CreateBreakableConstraint( pHinge, lcs, hinge.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Hinge_Constraint( lcs, builder.get_blueprint(), (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-	if ( m_HkLCS && hinge.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
+	IPhysicsConstraintEvent *pHandler = m_pEnvironment->GetConstraintEventHandler();
+	if ( bNotify && m_pEnvironment->IsConstraintNotifyEnabled() && pHandler )
+		pHandler->ConstraintBroken( this );
 }
 
-
-// fixed constraint
-void CPhysicsConstraint::InitFixed( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_fixedparams_t &fixed )
+void CPhysicsConstraint::Activate()
 {
-	m_constraintType = CONSTRAINT_FIXED;
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-
-	bool breakable = IsBreakableConstraint( fixed.constraint );
-
-	hk_Fixed_BP fixed_bp;
-	ConvertHLLocalMatrixToHavanaLocal( fixed.attachedRefXform, fixed_bp.m_transform_os_ks );
-
-	fixed_bp.m_tau = fixed.constraint.strength;
-	
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Constraint *pFixed = new hk_Fixed_Constraint( hkEnvironment, &fixed_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-
-		m_HkConstraint = CreateBreakableConstraint( pFixed, lcs, fixed.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Fixed_Constraint( lcs, &fixed_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-
-	if ( m_HkLCS && fixed.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
+	if ( m_pPrivateGroup )
+		m_pPrivateGroup->Activate();
 }
 
-void CPhysicsConstraint::InitBallsocket( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_ballsocketparams_t &ballsocket )
+void CPhysicsConstraint::Deactivate()
 {
-	m_constraintType = CONSTRAINT_BALLSOCKET;
-
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-
-	bool breakable = IsBreakableConstraint( ballsocket.constraint );
-
-	hk_Ball_Socket_BP builder;
-
-	for ( int i = 0; i < 2; i++ )
-	{
-		hk_Vector3 hkConstraintLocal;
-		ConvertPositionToIVP( ballsocket.constraintPosition[i], hkConstraintLocal );
-		builder.set_position_os( i, hkConstraintLocal );
-	}
-
-	builder.m_strength = ballsocket.constraint.strength;
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Ball_Socket_Constraint *pConstraint = new hk_Ball_Socket_Constraint( hkEnvironment, &builder, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-		m_HkConstraint = CreateBreakableConstraint( pConstraint, lcs, ballsocket.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Ball_Socket_Constraint( lcs, &builder, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-
-	if ( m_HkLCS && ballsocket.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
+	if ( m_pPrivateGroup )
+		m_pPrivateGroup->Deactivate();
 }
 
-void CPhysicsConstraint::InitSliding( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_slidingparams_t &sliding )
+IPhysicsObject *CPhysicsConstraint::GetReferenceObject() const
 {
-	m_constraintType = CONSTRAINT_SLIDING;
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-
-	bool breakable = IsBreakableConstraint( sliding.constraint );
-
-	hk_Prismatic_BP prismatic_bp;
-	hk_Transform t;
-	ConvertHLLocalMatrixToHavanaLocal( sliding.attachedRefXform, t );
-	prismatic_bp.m_transform_Ros_Aos.m_translation = t.get_translation();
-	prismatic_bp.m_transform_Ros_Aos.m_rotation.set( t );
-
-	IVP_U_Float_Point refAxisDir;
-	ConvertDirectionToIVP( sliding.slideAxisRef, refAxisDir );
-	prismatic_bp.m_axis_Ros = vec(refAxisDir);
-	prismatic_bp.m_tau = sliding.constraint.strength;
-	
-	hk_Constraint_Limit_BP bp;
-
-	if ( sliding.limitMin != sliding.limitMax )
-	{
-		bp.set_limits( ConvertDistanceToIVP(sliding.limitMin), ConvertDistanceToIVP(sliding.limitMax) );
-	}
-	if ( sliding.friction )
-	{
-		if ( sliding.velocity )
-		{
-			bp.set_motor( ConvertDistanceToIVP(sliding.velocity), ConvertDistanceToIVP(sliding.friction) );
-		}
-		else
-		{
-			bp.set_friction( ConvertDistanceToIVP(sliding.friction) );
-		}
-	}
-	prismatic_bp.m_limit.init_limit( bp, 1.0 );
-
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Constraint *pFixed = new hk_Prismatic_Constraint( hkEnvironment, &prismatic_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-
-		m_HkConstraint = CreateBreakableConstraint( pFixed, lcs, sliding.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Prismatic_Constraint( lcs, &prismatic_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-
-	if ( m_HkLCS && sliding.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
+	return m_pReference;
 }
 
-void CPhysicsConstraint::InitPulley( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_pulleyparams_t &pulley )
+IPhysicsObject *CPhysicsConstraint::GetAttachedObject() const
 {
-	m_constraintType = CONSTRAINT_PULLEY;
-
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-
-	bool breakable = IsBreakableConstraint( pulley.constraint );
-
-	hk_Pulley_BP pulley_bp;
-	pulley_bp.m_tau = pulley.constraint.strength;
-	//pulley_bp.m_strength = pulley.constraint.strength;
-	pulley_bp.m_gearing = pulley.gearRatio;
-	pulley_bp.m_is_rigid = pulley.isRigid;
-
-	// Get the current length of rope
-	pulley_bp.m_length = ConvertDistanceToIVP( pulley.totalLength );
-
-	// set the anchor positions in object space
-	ConvertPositionToIVP( pulley.objectPosition[0], pulley_bp.m_translation_os_ks[0] );
-	ConvertPositionToIVP( pulley.objectPosition[1], pulley_bp.m_translation_os_ks[1] );
-
-	// set the pully positions in world space
-	ConvertPositionToIVP( pulley.pulleyPosition[0], pulley_bp.m_worldspace_point[0] );
-	ConvertPositionToIVP( pulley.pulleyPosition[1], pulley_bp.m_worldspace_point[1] );
-
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Constraint *pPulley = new hk_Pulley_Constraint( hkEnvironment, &pulley_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-
-		m_HkConstraint = CreateBreakableConstraint( pPulley, lcs, pulley.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Pulley_Constraint( lcs, &pulley_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-
-	if ( m_HkLCS && pulley.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
-}
-
-
-void CPhysicsConstraint::InitLength( IVP_Environment *pEnvironment, CPhysicsConstraintGroup *constraint_group, const constraint_lengthparams_t &length )
-{
-	m_constraintType = CONSTRAINT_LENGTH;
-
-	hk_Environment *hkEnvironment = static_cast<hk_Environment *>(pEnvironment);
-
-	bool breakable = IsBreakableConstraint( length.constraint );
-
-	hk_Stiff_Spring_BP stiff_bp;
-	stiff_bp.m_tau = length.constraint.strength;
-	//stiff_bp.m_strength = length.constraint.strength;
-
-	// Get the current length of rope
-	stiff_bp.m_length = ConvertDistanceToIVP( length.totalLength );
-	stiff_bp.m_min_length = ConvertDistanceToIVP( length.minLength );
-
-	// set the anchor positions in object space
-	ConvertPositionToIVP( length.objectPosition[0], stiff_bp.m_translation_os_ks[0] );
-	ConvertPositionToIVP( length.objectPosition[1], stiff_bp.m_translation_os_ks[1] );
-
-	hk_Local_Constraint_System *lcs = constraint_group ? constraint_group->GetLCS() : NULL;
-	if ( !lcs )
-	{
-		hk_Local_Constraint_System_BP bp;
-		lcs = new hk_Local_Constraint_System( hkEnvironment, &bp );
-		m_HkLCS = lcs;
-	}
-
-	if ( breakable )
-	{
-		hk_Constraint *pLength = new hk_Stiff_Spring_Constraint( hkEnvironment, &stiff_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-
-		m_HkConstraint = CreateBreakableConstraint( pLength, lcs, length.constraint );
-	}
-	else
-	{
-		m_HkConstraint = new hk_Stiff_Spring_Constraint( lcs, &stiff_bp, (hk_Rigid_Body*)m_pObjReference->GetObject(), (hk_Rigid_Body*)m_pObjAttached->GetObject() );
-	}
-
-	if ( m_HkLCS && length.constraint.isActive )
-	{
-		m_HkLCS->activate();
-	}
-	m_HkConstraint->set_client_data( (void *)this );
-}
-
-// Serialization: Write out a description for this constraint
-void CPhysicsConstraint::WriteToTemplate( vphysics_save_cphysicsconstraint_t &header, vphysics_save_constraint_t &constraintTemplate ) const
-{
-	header.constraintType = m_constraintType;
-	
-	// this constraint is inert due to one of it's objects getting deleted
-	if ( !m_HkConstraint )
-		return;
-
-	header.pGroup = GetConstraintGroup();
-
-	header.pObjReference = m_pObjReference;
-	header.pObjAttached = m_pObjAttached;
-
-	switch( header.constraintType )
-	{
-	case CONSTRAINT_UNKNOWN:
-		Assert(0);
-		break;
-	case CONSTRAINT_HINGE:
-		WriteHinge( constraintTemplate.hinge );
-		break;
-	case CONSTRAINT_FIXED:
-		WriteFixed( constraintTemplate.fixed );
-		break;
-	case CONSTRAINT_SLIDING:
-		WriteSliding( constraintTemplate.sliding );
-		break;
-	case CONSTRAINT_PULLEY:
-		WritePulley( constraintTemplate.pulley );
-		break;
-	case CONSTRAINT_LENGTH:
-		WriteLength( constraintTemplate.length );
-		break;
-	case CONSTRAINT_BALLSOCKET:
-		WriteBallsocket( constraintTemplate.ballsocket );
-		break;
-	case CONSTRAINT_RAGDOLL:
-		WriteRagdoll( constraintTemplate.ragdoll );
-		break;
-	}
+	return m_pAttached;
 }
 
 void CPhysicsConstraint::SetLinearMotor( float speed, float maxLinearImpulse )
 {
-	if ( m_constraintType != CONSTRAINT_SLIDING )
+	if ( m_nType != CONSTRAINT_SLIDING )
 		return;
 
-	hk_Prismatic_Constraint *pConstraint = (hk_Prismatic_Constraint *)GetRealConstraint();
-	pConstraint->set_motor( ConvertDistanceToIVP( speed ), ConvertDistanceToIVP( maxLinearImpulse ) );
+	b3PrismaticJointDef &def = m_Definition.m_Prismatic;
+	def.enableMotor = maxLinearImpulse != 0.0f;
+	def.motorSpeed = speed;
+	def.maxMotorForce = std::fabs( maxLinearImpulse );
+	m_Sliding.SetMotor( speed * SOURCE_TO_IVP, std::fabs( maxLinearImpulse ) * SOURCE_TO_IVP, maxLinearImpulse != 0.0f );
+}
+
+float CPhysicsConstraint::GetSlidePosition() const
+{
+	const b3PrismaticJointDef &def = m_Definition.m_Prismatic;
+	const b3WorldTransform transformA = b3Body_GetTransform( m_pReference->GetBody() );
+	const b3WorldTransform transformB = b3Body_GetTransform( m_pAttached->GetBody() );
+	const b3Vec3 axis = b3RotateVector( b3MulQuat( transformA.q, def.base.localFrameA.q ), b3Vec3_axisX );
+	const b3Vec3 delta = b3SubPos( b3TransformWorldPoint( transformB, def.base.localFrameB.p ), b3TransformWorldPoint( transformA, def.base.localFrameA.p ) );
+	return b3Dot( axis, delta ) * SOURCE_TO_IVP;
 }
 
 void CPhysicsConstraint::SetAngularMotor( float rotSpeed, float maxAngularImpulse )
 {
-	if ( m_constraintType == CONSTRAINT_RAGDOLL && rotSpeed == 0 )
+	const float flTorque = std::fabs( maxAngularImpulse ) * DEGREES_TO_RADIANS;
+	if ( m_nType == CONSTRAINT_HINGE )
 	{
-		hk_Ragdoll_Constraint *pConstraint = (hk_Ragdoll_Constraint *)GetRealConstraint();
-		pConstraint->update_friction( ConvertAngleToIVP( maxAngularImpulse ) );
+		b3RevoluteJointDef &def = m_Definition.m_Revolute;
+		def.enableMotor = maxAngularImpulse != 0.0f;
+		def.motorSpeed = -( rotSpeed * DEGREES_TO_RADIANS );
+		def.maxMotorTorque = flTorque * IVP_TO_SOURCE_SQUARED;
+		return;
 	}
-	else if ( m_constraintType == CONSTRAINT_HINGE )
+
+	if ( m_nType != CONSTRAINT_RAGDOLL || rotSpeed != 0.0f )
+		return;
+
+	for ( int i = 0; i < CRagdollSolver::SLOT_COUNT; ++i )
 	{
-		hk_Hinge_Constraint *pConstraint = (hk_Hinge_Constraint *)GetRealConstraint();
-		pConstraint->set_motor( ConvertAngleToIVP( rotSpeed ), ConvertAngleToIVP( fabs(maxAngularImpulse) ) );
+		CRagdollSolver::Limit_t &limit = m_Ragdoll.GetLimit( static_cast<CRagdollSolver::Slot_t>( i ) );
+		limit.m_flMaxTorque = flTorque;
+		limit.m_flTargetSpeed = 0.0f;
+		limit.m_bFriction = flTorque != 0.0f;
 	}
+
+	if ( m_nJointType != b3_sphericalJoint )
+		return;
+
+	b3SphericalJointDef &def = m_Definition.m_Spherical;
+	def.enableMotor = flTorque != 0.0f;
+	def.maxMotorTorque = flTorque * IVP_TO_SOURCE_SQUARED;
+	def.motorVelocity = b3Vec3_zero;
+	if ( !HasJoint() )
+		return;
+
+	b3SphericalJoint_EnableMotor( m_Joint, def.enableMotor );
+	b3SphericalJoint_SetMaxMotorTorque( m_Joint, def.maxMotorTorque );
+	b3SphericalJoint_SetMotorVelocity( m_Joint, def.motorVelocity );
 }
 
 void CPhysicsConstraint::UpdateRagdollTransforms( const matrix3x4_t &constraintToReference, const matrix3x4_t &constraintToAttached )
 {
-	if ( m_constraintType != CONSTRAINT_RAGDOLL )
+	if ( m_nType != CONSTRAINT_RAGDOLL )
 		return;
 
-	hk_Transform os_ks_0, os_ks_1;
+	b3Vec3 columns[2][3];
+	ConvertRagdollAxes( constraintToReference, columns[0] );
+	ConvertRagdollAxes( constraintToAttached, columns[1] );
+	for ( int i = 0; i < 2; ++i )
+		StoreRagdollRows( i, columns[i] );
+	UpdateRagdollSolverAxes();
+	if ( m_nJointType != b3_sphericalJoint )
+		return;
 
-	ConvertHLLocalMatrixToHavanaLocal( constraintToReference, os_ks_0 );
-	ConvertHLLocalMatrixToHavanaLocal( constraintToAttached, os_ks_1 );
+	b3SphericalJointDef &def = m_Definition.m_Spherical;
+	def.base.localFrameA = GetRagdollFrame( 0 );
+	def.base.localFrameB = GetRagdollFrame( 1 );
+	if ( !HasJoint() )
+		return;
 
-	hk_Ragdoll_Constraint *pConstraint = (hk_Ragdoll_Constraint *)GetRealConstraint();
-	pConstraint->update_transforms( os_ks_0, os_ks_1 );
+	b3Joint_SetLocalFrameA( m_Joint, def.base.localFrameA );
+	b3Joint_SetLocalFrameB( m_Joint, def.base.localFrameB );
 }
 
 bool CPhysicsConstraint::GetConstraintTransform( matrix3x4_t *pConstraintToReference, matrix3x4_t *pConstraintToAttached ) const
 {
-	if ( m_constraintType == CONSTRAINT_RAGDOLL )
+	switch ( m_nType )
 	{
-		hk_Ragdoll_Constraint *pConstraint = (hk_Ragdoll_Constraint *)GetRealConstraint();
-		if ( pConstraintToReference )
+	case CONSTRAINT_FIXED:
+		for ( matrix3x4_t *pOutput : { pConstraintToReference, pConstraintToAttached } )
 		{
-			ConvertHavanaLocalMatrixToHL( pConstraint->get_transform(0), *pConstraintToReference, NULL );
-		}
-		if ( pConstraintToAttached )
-		{
-			ConvertHavanaLocalMatrixToHL( pConstraint->get_transform(1), *pConstraintToAttached, NULL );
+			if ( !pOutput )
+				continue;
+			*pOutput = m_AttachedRefXform;
+			SetMatrixColumn( *pOutput, 3, RoundTripPosition( MatrixColumn( m_AttachedRefXform, 3 ) ) );
 		}
 		return true;
-	}
-	else if ( m_constraintType == CONSTRAINT_BALLSOCKET )
-	{
-		hk_Ball_Socket_Constraint *pConstraint = (hk_Ball_Socket_Constraint *)GetRealConstraint();
-		Vector pos;
-		if ( pConstraintToReference )
+	case CONSTRAINT_BALLSOCKET:
+		for ( int i = 0; i < 2; ++i )
 		{
-			ConvertPositionToHL( pConstraint->get_transform(0), pos );
-			AngleMatrix( vec3_angle, pos, *pConstraintToReference );
-		}
-		if ( pConstraintToAttached )
-		{
-			ConvertPositionToHL( pConstraint->get_transform(1), pos );
-			AngleMatrix( vec3_angle, pos, *pConstraintToAttached );
+			matrix3x4_t *pOutput = i == 0 ? pConstraintToReference : pConstraintToAttached;
+			if ( !pOutput )
+				continue;
+			SetIdentity( *pOutput );
+			SetMatrixColumn( *pOutput, 3, RoundTripPosition( m_Anchors[i] ) );
 		}
 		return true;
-	}
-	else if ( m_constraintType == CONSTRAINT_FIXED )
-	{
-		hk_Fixed_Constraint *pConstraint = (hk_Fixed_Constraint *)GetRealConstraint();
-		if ( pConstraintToReference )
+	case CONSTRAINT_RAGDOLL:
+		for ( int i = 0; i < 2; ++i )
 		{
-			ConvertHavanaLocalMatrixToHL( pConstraint->get_transform(0), *pConstraintToReference, NULL );
-		}
-		if ( pConstraintToAttached )
-		{
-			ConvertHavanaLocalMatrixToHL( pConstraint->get_transform(1), *pConstraintToAttached, NULL );
+			matrix3x4_t *pOutput = i == 0 ? pConstraintToReference : pConstraintToAttached;
+			if ( !pOutput )
+				continue;
+			const b3Vec3 *rows = m_RagdollFrames.m_Rows[i];
+			SetMatrixColumn( *pOutput, 0, IVPToSourceAxis( rows[RagdollFrames_t::ROW_TWIST] ) );
+			SetMatrixColumn( *pOutput, 1, IVPToSourceAxis( rows[RagdollFrames_t::ROW_CONE] ) );
+			SetMatrixColumn( *pOutput, 2, b3Neg( IVPToSourceAxis( rows[RagdollFrames_t::ROW_PLANE] ) ) );
+			SetMatrixColumn( *pOutput, 3, IVPToSource( m_RagdollFrames.m_Origins[i] ) );
 		}
 		return true;
+	default:
+		return false;
 	}
-	return false;
 }
-
-// header.pGroup is optionally NULL, all other fields must be valid!
-static bool IsValidConstraint( const vphysics_save_cphysicsconstraint_t &header )
-{
-	if ( header.constraintType != CONSTRAINT_UNKNOWN && header.pObjAttached && header.pObjReference )
-		return true;
-
-	return false;
-}
-
 
 bool CPhysicsConstraint::GetConstraintParams( constraint_breakableparams_t *pParams ) const
 {
-	if ( !pParams )
+	if ( !pParams || !m_pReference || !m_pAttached )
 		return false;
-	vphysics_save_cphysicsconstraint_t header;
-	vphysics_save_constraint_t constraintTemplate;
-	memset( &header, 0, sizeof(header) );
-	memset( &constraintTemplate, 0, sizeof(constraintTemplate) );
-	WriteToTemplate( header, constraintTemplate );
 
-	if ( IsValidConstraint( header ) )
-	{
-		switch ( header.constraintType )
-		{
-		case CONSTRAINT_UNKNOWN:
-			break;
-		case CONSTRAINT_HINGE:
-			*pParams = constraintTemplate.hinge.constraint;
-			return true;
-		case CONSTRAINT_FIXED:
-			*pParams = constraintTemplate.fixed.constraint;
-			return true;
-		case CONSTRAINT_SLIDING:
-			*pParams = constraintTemplate.sliding.constraint;
-			return true;
-		case CONSTRAINT_PULLEY:
-			*pParams = constraintTemplate.pulley.constraint;
-			return true;
-		case CONSTRAINT_LENGTH:
-			*pParams = constraintTemplate.length.constraint;
-			return true;
-		case CONSTRAINT_BALLSOCKET:
-			*pParams = constraintTemplate.ballsocket.constraint;
-			return true;
-		case CONSTRAINT_RAGDOLL:
-			*pParams = constraintTemplate.ragdoll.constraint;
-			return true;
-		}
-	}
-	return false;
-}
-
-CPhysicsConstraintGroup *CPhysicsConstraint::GetConstraintGroup() const
-{
-	if ( !m_HkConstraint )
-		return NULL;
-
-	hk_Local_Constraint_System *plcs = m_HkConstraint->get_constraint_system();
-	Assert(plcs);
-	return (CPhysicsConstraintGroup *)plcs->get_client_data();
-}
-
-void CPhysicsConstraint::ReadBreakableConstraint( constraint_breakableparams_t &params ) const
-{
-	if ( m_isBreakable )
-	{
-		hk_Breakable_Constraint_BP bp;
-		((hk_Breakable_Constraint *)m_HkConstraint)->write_to_blueprint( &bp );
-
-		params.forceLimit = ConvertDistanceToHL( bp.m_linear_strength );
-		params.torqueLimit = RAD2DEG( bp.m_angular_strength );
-		params.strength = 1.0;
-		params.bodyMassScale[0] = bp.m_bodyMassScale[0];
-		params.bodyMassScale[1] = bp.m_bodyMassScale[1];
-		//Assert( m_HkLCS != NULL ); // this is allowed now although breaking inside an LCS won't work yet
-	}
-	else
-	{
-		params.Defaults();
-	}
-
-	if ( m_HkLCS )
-	{
-		params.isActive = m_HkLCS->is_active();
-	}
-}
-
-
-void CPhysicsConstraint::WriteFixed( constraint_fixedparams_t &fixed ) const
-{
-	hk_Fixed_Constraint *pConstraint = (hk_Fixed_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( fixed.constraint );
-
-	hk_Fixed_BP fixed_bp;
-	pConstraint->write_to_blueprint( &fixed_bp );
-	// save fixed bp into params
-	ConvertHavanaLocalMatrixToHL( fixed_bp.m_transform_os_ks, fixed.attachedRefXform, m_pObjReference->GetObject() );
-}
-
-void CPhysicsConstraint::WriteRagdoll( constraint_ragdollparams_t &ragdoll ) const
-{
-	hk_Ragdoll_Constraint *pConstraint = (hk_Ragdoll_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( ragdoll.constraint );
-	hk_Ragdoll_Constraint_BP ragdoll_bp;
-	// BUGBUG: Write this and figure out how to recreate
-	// or change init func to setup this bp directly
-	pConstraint->write_to_blueprint( &ragdoll_bp );
-
-	ConvertHavanaLocalMatrixToHL( ragdoll_bp.m_transform_os_ks[0], ragdoll.constraintToReference, m_pObjReference->GetObject() );
-	ConvertHavanaLocalMatrixToHL( ragdoll_bp.m_transform_os_ks[1], ragdoll.constraintToAttached, m_pObjAttached->GetObject() );
-	int revAxisMapHK[3];
-	revAxisMapHK[ragdoll_bp.m_axisMap[0]] = 0;
-	revAxisMapHK[ragdoll_bp.m_axisMap[1]] = 1;
-	revAxisMapHK[ragdoll_bp.m_axisMap[2]] = 2;
-	for ( int i = 0; i < 3; i ++ )
-	{
-		constraint_axislimit_t &ragdollAxis = ragdoll.axes[i];
-		int ivpAxis = ConvertCoordinateAxisToIVP( i );
-		int hkAxis = revAxisMapHK[ ivpAxis ];
-		hk_Constraint_Limit_BP &bpAxis = ragdoll_bp.m_limits[ hkAxis ];
-
-		ragdollAxis.angularVelocity = RAD2DEG(bpAxis.m_desired_velocity);
-		ragdollAxis.torque = bpAxis.m_joint_friction * m_pObjReference->GetInvMass();
-		// X&Y
-		if ( i != 2 )
-		{
-			ragdollAxis.minRotation = RAD2DEG(bpAxis.m_limit_min);
-			ragdollAxis.maxRotation = RAD2DEG(bpAxis.m_limit_max);
-		}
-		// Z
-		else
-		{
-			ragdollAxis.minRotation = -RAD2DEG(bpAxis.m_limit_max);
-			ragdollAxis.maxRotation = -RAD2DEG(bpAxis.m_limit_min);
-		}
-	}
-	ragdoll.childIndex = -1;
-	ragdoll.parentIndex = -1;
-	ragdoll.isActive = true;
-	ragdoll.onlyAngularLimits = ragdoll_bp.m_constrainTranslation ? false : true;
-	ragdoll.useClockwiseRotations = false;
-}
-
-void CPhysicsConstraint::WriteHinge( constraint_hingeparams_t &hinge ) const
-{
-	hk_Hinge_Constraint *pConstraint = (hk_Hinge_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( hinge.constraint );
-
-	hk_Hinge_BP hinge_bp;
-	pConstraint->write_to_blueprint( &hinge_bp );
-	// save hinge bp into params
-	hinge.worldPosition = TransformHavanaLocalToHLWorld( hinge_bp.m_axis_os[0].get_origin(), m_pObjReference->GetObject(), true );
-	hinge.worldAxisDirection = TransformHavanaLocalToHLWorld( hinge_bp.m_axis_os[0].get_direction(), m_pObjReference->GetObject(), false );
-	hinge.hingeAxis.SetAxisFriction( 0,0,0 );
-
-	if ( hinge_bp.m_limit.m_limit_is_enabled )
-	{
-		hinge.hingeAxis.minRotation = RAD2DEG(hinge_bp.m_limit.m_limit_min);
-		hinge.hingeAxis.maxRotation = RAD2DEG(hinge_bp.m_limit.m_limit_max);
-	}
-	if ( hinge_bp.m_limit.m_friction_is_enabled )
-	{
-		hinge.hingeAxis.angularVelocity = RAD2DEG(hinge_bp.m_limit.m_desired_velocity);
-		hinge.hingeAxis.torque = RAD2DEG(hinge_bp.m_limit.m_joint_friction);
-	}
-}
-
-void CPhysicsConstraint::WriteSliding( constraint_slidingparams_t &sliding ) const
-{
-	sliding.Defaults();
-	hk_Prismatic_Constraint *pConstraint = (hk_Prismatic_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( sliding.constraint );
-
-	hk_Prismatic_BP prismatic_bp;
-	pConstraint->write_to_blueprint( &prismatic_bp );
-	// save bp into params
-
-	hk_Transform t;
-	t.set_translation( prismatic_bp.m_transform_Ros_Aos.m_translation );
-	t.set_rotation( prismatic_bp.m_transform_Ros_Aos.m_rotation );
-	ConvertHavanaLocalMatrixToHL( t, sliding.attachedRefXform, m_pObjReference->GetObject() );
-	if ( prismatic_bp.m_limit.m_friction_is_enabled )
-	{
-		sliding.friction = ConvertDistanceToHL( prismatic_bp.m_limit.m_joint_friction );
-		sliding.velocity = ConvertDistanceToHL( prismatic_bp.m_limit.m_desired_velocity );
-	}
-	if ( prismatic_bp.m_limit.m_limit_is_enabled )
-	{
-		sliding.limitMin = ConvertDistanceToHL( prismatic_bp.m_limit.m_limit_min );
-		sliding.limitMax = ConvertDistanceToHL( prismatic_bp.m_limit.m_limit_max );
-	}
-	ConvertDirectionToHL( prismatic_bp.m_axis_Ros, sliding.slideAxisRef );
-}
-
-
-void CPhysicsConstraint::WritePulley( constraint_pulleyparams_t &pulley ) const
-{
-	pulley.Defaults();
-	hk_Pulley_Constraint *pConstraint = (hk_Pulley_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( pulley.constraint );
-
-	hk_Pulley_BP pulley_bp;
-	pConstraint->write_to_blueprint( &pulley_bp );
-
-	// save bp into params
-	for ( int i = 0; i < 2; i++ )
-	{
-		ConvertPositionToHL( pulley_bp.m_worldspace_point[i], pulley.pulleyPosition[i] );
-		ConvertPositionToHL( pulley_bp.m_translation_os_ks[i], pulley.objectPosition[i] );
-	}
-	pulley.gearRatio = pulley_bp.m_gearing;
-
-	pulley.totalLength = ConvertDistanceToHL(pulley_bp.m_length);
-	pulley.isRigid = pulley_bp.m_is_rigid;
-}
-
-
-void CPhysicsConstraint::WriteLength( constraint_lengthparams_t &length ) const
-{
-	length.Defaults();
-	hk_Stiff_Spring_Constraint *pConstraint = (hk_Stiff_Spring_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( length.constraint );
-
-	hk_Stiff_Spring_BP stiff_bp;
-	pConstraint->write_to_blueprint( &stiff_bp );
-
-	// save bp into params
-	for ( int i = 0; i < 2; i++ )
-	{
-		ConvertPositionToHL( stiff_bp.m_translation_os_ks[i], length.objectPosition[i] );
-	}
-
-	length.totalLength = ConvertDistanceToHL(stiff_bp.m_length);
-	length.minLength = ConvertDistanceToHL(stiff_bp.m_min_length);
-}
-
-
-void CPhysicsConstraint::WriteBallsocket( constraint_ballsocketparams_t &ballsocket ) const
-{
-	ballsocket.Defaults();
-	hk_Ball_Socket_Constraint *pConstraint = (hk_Ball_Socket_Constraint *)GetRealConstraint();
-	ReadBreakableConstraint( ballsocket.constraint );
-
-	hk_Ball_Socket_BP ballsocket_bp;
-	pConstraint->write_to_blueprint( &ballsocket_bp );
-
-	// save bp into params
-	for ( int i = 0; i < 2; i++ )
-	{
-		ConvertPositionToHL( ballsocket_bp.m_translation_os_ks[i], ballsocket.constraintPosition[i] );
-	}
-}
-
-
-void CPhysicsConstraint::DetachListener()
-{
-	if ( !(m_pObjReference->CallbackFlags() & CALLBACK_NEVER_DELETED) )
-	{
-		m_pObjReference->GetObject()->remove_listener_object( this );
-	}
-
-	if ( !(m_pObjAttached->CallbackFlags() & CALLBACK_NEVER_DELETED) )
-	{
-		m_pObjAttached->GetObject()->remove_listener_object( this );
-	}
-
-	m_pObjReference = NULL;
-	m_pObjAttached = NULL;
-}
-
-void CPhysicsConstraint::event_object_deleted( IVP_Event_Object *pEvent )
-{
-	if ( m_HkLCS && pEvent->real_object->get_core()->physical_unmoveable )
-	{
-		// HACKHACK: This makes the behavior consistent
-		m_HkLCS->core_is_going_to_be_deleted_event( pEvent->real_object->get_core() );
-	}
-	DetachListener();
-	// the underlying constraint is no longer valid, delete it.
-	delete m_HkConstraint;
-	m_HkConstraint = NULL;
-	delete m_HkLCS;
-	m_HkLCS = NULL;
-	if ( pEvent->environment )
-	{
-		CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)pEvent->environment->client_data;
-		pEnvironment->NotifyConstraintDisabled( this );
-	}
-}
-
-
-CPhysicsConstraint::~CPhysicsConstraint( void )
-{
-	// arg.  There should be a better way to do this
-	if ( m_HkConstraint || m_HkLCS )
-	{
-		DetachListener();
-		delete m_HkLCS;
-		delete m_HkConstraint;
-	}
-}
-
-void CPhysicsConstraint::Activate( void )
-{
-	if ( m_HkLCS )
-	{
-		m_HkLCS->activate();
-	}
-}
-
-
-void CPhysicsConstraint::Deactivate( void )
-{
-	if ( m_HkLCS )
-	{
-		m_HkLCS->deactivate();
-	}
-}
-
-
-void CPhysicsConstraint::SetupRagdollAxis( int axis, const constraint_axislimit_t &axisData, hk_Limited_Ball_Socket_BP *ballsocketBP )
-{
-	// X & Y
-	if ( axis != 2 )
-	{
-		ballsocketBP->m_angular_limits[ ConvertCoordinateAxisToIVP(axis) ].set( DEG2RAD(axisData.minRotation), DEG2RAD(axisData.maxRotation) );
-	}
-	// Z
-	else
-	{
-		ballsocketBP->m_angular_limits[ ConvertCoordinateAxisToIVP(axis) ].set( DEG2RAD(-axisData.maxRotation), DEG2RAD(-axisData.minRotation) );
-	}
-}
-
-
-// UNDONE: Keep this around to clip "includeStatic" code
-#if 0
-void CPhysicsConstraint::SetBreakLimit( float breakLimitForce, float breakLimitTorque, bool includeStatic )
-{
-	float factor = ConvertDistanceToIVP( 1.0f );
-	
-	// convert to ivp
-	IVP_Environment *pEnvironment = m_pConstraint->get_associated_controlled_cores()->element_at(0)->environment;
-	float gravity = pEnvironment->get_gravity()->real_length();
-	breakLimitTorque = breakLimitTorque * gravity * factor;	// proportional to distance
-	breakLimitForce = breakLimitForce * gravity;
-	
-	if ( breakLimitForce != 0 )
-	{
-		if ( includeStatic )
-		{
-			breakLimitForce += m_pObjAttached->GetMass() * gravity * pEnvironment->get_delta_PSI_time();
-		}
-
-		m_pConstraint->change_max_translation_impulse( IVP_CFE_BREAK, breakLimitForce );
-	}
-	else
-	{
-		m_pConstraint->change_max_translation_impulse( IVP_CFE_NONE, 0 );
-	}
-
-	if ( breakLimitTorque != 0 )
-	{
-		if ( includeStatic )
-		{
-			const IVP_U_Point *massCenter = m_pObjAttached->GetObject()->get_core()->get_position_PSI();
-
-			IVP_U_Point tmp;
-			tmp.set( massCenter );
-			tmp.subtract( &m_constraintOrigin );
-			float dist = tmp.real_length();
-			breakLimitTorque += (m_pObjAttached->GetMass() * gravity * dist * pEnvironment->get_delta_PSI_time());
-		}
-		m_pConstraint->change_max_rotation_impulse( IVP_CFE_BREAK, breakLimitTorque );
-	}
-	else
-	{
-		m_pConstraint->change_max_rotation_impulse( IVP_CFE_NONE, 0 );
-	}
-}
-#endif
-
-
-IPhysicsObject *CPhysicsConstraint::GetReferenceObject( void ) const
-{
-	return m_pObjReference;
-}
-
-
-IPhysicsObject *CPhysicsConstraint::GetAttachedObject( void ) const
-{
-	return m_pObjAttached;
-}
-
-void SeedRandomGenerators()
-{
-	ivp_srand(1);
-	hk_Math::srand01('h'+'a'+'v'+'o'+'k');
-	qh_RANDOMseed_(1);
-}
-
-extern int ivp_srand_read(void);
-void ReadRandom( int buffer[4] )
-{
-	buffer[0] = (int)hk_Math::hk_random_seed;
-	buffer[1] = ivp_srand_read();
-}
-
-void WriteRandom( int buffer[4] )
-{
-	hk_Math::srand01((unsigned int)buffer[0]);
-	ivp_srand(buffer[1]);
-}
-
-
-IPhysicsConstraint *GetClientDataForHkConstraint( class hk_Breakable_Constraint *pHkConstraint )
-{
-	return static_cast<CPhysicsConstraint *>( pHkConstraint->get_client_data() );
-}
-
-// Create a container for a group of constraints
-IPhysicsConstraintGroup *CreatePhysicsConstraintGroup( IVP_Environment *pEnvironment, const constraint_groupparams_t &group )
-{
-	MEM_ALLOC_CREDIT();
-	return new CPhysicsConstraintGroup( pEnvironment, group );
-}
-
-IPhysicsConstraint *CreateRagdollConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_ragdollparams_t &ragdoll )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitRagdoll( pEnvironment, (CPhysicsConstraintGroup *)pGroup, ragdoll );
-	return pConstraint;
-}
-IPhysicsConstraint *CreateHingeConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_limitedhingeparams_t &hinge )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitHinge( pEnvironment, (CPhysicsConstraintGroup *)pGroup, hinge );
-	return pConstraint;
-}
-
-IPhysicsConstraint *CreateFixedConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_fixedparams_t &fixed )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitFixed( pEnvironment, (CPhysicsConstraintGroup *)pGroup, fixed );
-	return pConstraint;
-}
-
-IPhysicsConstraint *CreateSlidingConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_slidingparams_t &sliding )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitSliding( pEnvironment, (CPhysicsConstraintGroup *)pGroup, sliding );
-	return pConstraint;
-}
-
-IPhysicsConstraint *CreateBallsocketConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_ballsocketparams_t &ballsocket )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitBallsocket( pEnvironment, (CPhysicsConstraintGroup *)pGroup, ballsocket );
-	return pConstraint;
-}
-
-IPhysicsConstraint *CreatePulleyConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_pulleyparams_t &pulley )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitPulley( pEnvironment, (CPhysicsConstraintGroup *)pGroup, pulley );
-	return pConstraint;
-}
-
-IPhysicsConstraint *CreateLengthConstraint( IVP_Environment *pEnvironment, CPhysicsObject *pReferenceObject, CPhysicsObject *pAttachedObject, IPhysicsConstraintGroup *pGroup, const constraint_lengthparams_t &length )
-{
-	MEM_ALLOC_CREDIT();
-	CPhysicsConstraint *pConstraint = new CPhysicsConstraint( pReferenceObject, pAttachedObject );
-	pConstraint->InitLength( pEnvironment, (CPhysicsConstraintGroup *)pGroup, length );
-	return pConstraint;
-}
-
-bool IsExternalConstraint( IVP_Controller *pLCS, void *pGameData )
-{
-	IVP_U_Vector<IVP_Core> *pCores = pLCS->get_associated_controlled_cores();
-	if ( pCores )
-	{
-		for ( int i = 0; i < pCores->n_elems; i++ )
-		{
-			if ( pCores->element_at(i) )
-			{
-				IVP_Real_Object *pivp = pCores->element_at(i)->objects.element_at(0);
-				if ( pivp)
-				{
-					IPhysicsObject *pObject = static_cast<IPhysicsObject *>(pivp->client_data);
-					if ( pObject && pObject->GetGameData() != pGameData )
-						return true;
-				}
-			}
-		}
-	}
-	return false;
-}
-
-bool SavePhysicsConstraint( const physsaveparams_t &params, CPhysicsConstraint *pConstraint )
-{
-	vphysics_save_cphysicsconstraint_t header;
-	vphysics_save_constraint_t constraintTemplate;
-	memset( &header, 0, sizeof(header) );
-	memset( &constraintTemplate, 0, sizeof(constraintTemplate) );
-
-	pConstraint->WriteToTemplate( header, constraintTemplate );
-	
-	params.pSave->WriteAll( &header );
-	if ( IsValidConstraint( header ) )
-	{
-		switch ( header.constraintType )
-		{
-		case CONSTRAINT_UNKNOWN:
-			Assert(0);
-			break;
-		case CONSTRAINT_HINGE:
-			params.pSave->WriteAll( &constraintTemplate.hinge );
-			break;
-		case CONSTRAINT_FIXED:
-			params.pSave->WriteAll( &constraintTemplate.fixed );
-			break;
-		case CONSTRAINT_SLIDING:
-			params.pSave->WriteAll( &constraintTemplate.sliding );
-			break;
-		case CONSTRAINT_PULLEY:
-			params.pSave->WriteAll( &constraintTemplate.pulley );
-			break;
-		case CONSTRAINT_LENGTH:
-			params.pSave->WriteAll( &constraintTemplate.length );
-			break;
-		case CONSTRAINT_BALLSOCKET:
-			params.pSave->WriteAll( &constraintTemplate.ballsocket );
-			break;
-		case CONSTRAINT_RAGDOLL:
-			params.pSave->WriteAll( &constraintTemplate.ragdoll );
-			break;
-		}
-		return true;
-	}
-	// inert constraint, just save header
+	pParams->strength = 1.0f;
+	pParams->forceLimit = m_bBreakable ? m_flForceLimit * IVP_TO_SOURCE : 0.0f;
+	pParams->torqueLimit = m_bBreakable ? m_flTorqueLimit * RADIANS_TO_DEGREES : 0.0f;
+	pParams->bodyMassScale[0] = m_bBreakable ? m_BodyMassScale[0] : 1.0f;
+	pParams->bodyMassScale[1] = m_bBreakable ? m_BodyMassScale[1] : 1.0f;
+	pParams->isActive = m_pPrivateGroup ? m_pPrivateGroup->IsActive() : !m_bBreakable;
 	return true;
 }
 
-bool RestorePhysicsConstraint( const physrestoreparams_t &params, CPhysicsConstraint **ppConstraint )
+void CPhysicsConstraint::OutputDebugInfo()
 {
-	vphysics_save_cphysicsconstraint_t header;
-	memset( &header, 0, sizeof(header) );
-	
-	params.pRestore->ReadAll( &header );
-	if ( IsValidConstraint( header ) )
+	if ( m_pGroup )
+		m_pGroup->OutputDebugInfo();
+}
+
+constraint_breakableparams_t CPhysicsConstraint::GetSavedBreakableParams() const
+{
+	constraint_breakableparams_t params;
+	GetConstraintParams( &params );
+	if ( !m_pPrivateGroup )
+		params.isActive = !( m_nType == CONSTRAINT_HINGE || m_nType == CONSTRAINT_FIXED || m_nType == CONSTRAINT_RAGDOLL );
+	return params;
+}
+
+static float RoundTripLength( float flLength )
+{
+	return ( flLength * SOURCE_TO_IVP ) * IVP_TO_SOURCE;
+}
+
+static matrix3x4_t RoundTripTransform( const matrix3x4_t &matrix )
+{
+	matrix3x4_t result = matrix;
+	SetMatrixColumn( result, 3, RoundTripPosition( MatrixColumn( matrix, 3 ) ) );
+	return result;
+}
+
+static matrix3x4_t RoundTripRotation( const matrix3x4_t &matrix )
+{
+	DoubleMatrix3_t rotation;
+	for ( int i = 0; i < 3; ++i )
 	{
-		switch ( header.constraintType )
+		for ( int j = 0; j < 3; ++j )
+			rotation.m[i][j] = matrix[i][j];
+	}
+	rotation = QuatToMatrix( MatrixToQuat( rotation ) );
+
+	matrix3x4_t result = RoundTripTransform( matrix );
+	for ( int i = 0; i < 3; ++i )
+	{
+		for ( int j = 0; j < 3; ++j )
+			result[i][j] = static_cast<float>( rotation.m[i][j] );
+	}
+	return result;
+}
+
+void CPhysicsConstraint::Save( ISave *pSave ) const
+{
+	vphysics_save_cphysicsconstraint_t header = {};
+	header.constraintType = m_nType;
+	if ( m_pReference )
+	{
+		header.pGroup = m_pPrivateGroup ? nullptr : m_pGroup;
+		header.pObjReference = m_pReference;
+		header.pObjAttached = m_pAttached;
+	}
+	pSave->WriteAll( &header );
+	if ( m_nType == CONSTRAINT_NONE || !m_pReference || !m_pAttached )
+		return;
+
+	const constraint_breakableparams_t breakable = GetSavedBreakableParams();
+	switch ( m_nType )
+	{
+	case CONSTRAINT_HINGE:
+	{
+		const b3RevoluteJointDef &def = m_Definition.m_Revolute;
+		vphysics_save_constrainthinge_t record = {};
+		m_pReference->LocalToWorld( &record.worldPosition, ToSource( def.base.localFrameA.p ) );
+		m_pReference->LocalToWorldVector( &record.worldAxisDirection, ToSource( b3RotateVector( def.base.localFrameA.q, b3Vec3_axisZ ) ) );
+		if ( def.enableLimit )
 		{
-		case CONSTRAINT_UNKNOWN:
-			Assert(0);
-			break;
-		case CONSTRAINT_HINGE:
-			{
-				vphysics_save_constrainthinge_t hinge;
-				memset( &hinge, 0, sizeof(hinge) );
-				params.pRestore->ReadAll( &hinge );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateHingeConstraint( header.pObjReference, header.pObjAttached, header.pGroup, hinge );
-			}
-			break;
-		case CONSTRAINT_FIXED:
-			{
-				vphysics_save_constraintfixed_t fixed;
-				memset( &fixed, 0, sizeof(fixed) );
-				params.pRestore->ReadAll( &fixed );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateFixedConstraint( header.pObjReference, header.pObjAttached, header.pGroup, fixed );
-			}
-			break;
-		case CONSTRAINT_SLIDING:
-			{
-				vphysics_save_constraintsliding_t sliding;
-				memset( &sliding, 0, sizeof(sliding) );
-				params.pRestore->ReadAll( &sliding );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateSlidingConstraint( header.pObjReference, header.pObjAttached, header.pGroup, sliding );
-			}
-			break;
-		case CONSTRAINT_PULLEY:
-			{
-				vphysics_save_constraintpulley_t pulley;
-				memset( &pulley, 0, sizeof(pulley) );
-				params.pRestore->ReadAll( &pulley );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreatePulleyConstraint( header.pObjReference, header.pObjAttached, header.pGroup, pulley );
-			}
-			break;
-		case CONSTRAINT_LENGTH:
-			{
-				vphysics_save_constraintlength_t length;
-				memset( &length, 0, sizeof(length) );
-				params.pRestore->ReadAll( &length );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateLengthConstraint( header.pObjReference, header.pObjAttached, header.pGroup, length );
-			}
-			break;
-		case CONSTRAINT_BALLSOCKET:
-			{
-				vphysics_save_constraintballsocket_t ballsocket;
-				memset( &ballsocket, 0, sizeof(ballsocket) );
-				params.pRestore->ReadAll( &ballsocket );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateBallsocketConstraint( header.pObjReference, header.pObjAttached, header.pGroup, ballsocket );
-			}
-			break;
-		case CONSTRAINT_RAGDOLL:
-			{
-				vphysics_save_constraintragdoll_t ragdoll;
-				memset( &ragdoll, 0, sizeof(ragdoll) );
-				params.pRestore->ReadAll( &ragdoll );
-				CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-				*ppConstraint = (CPhysicsConstraint *)pEnvironment->CreateRagdollConstraint( header.pObjReference, header.pObjAttached, header.pGroup, ragdoll );
-			}
-			break;
+			record.hingeAxis.minRotation = -def.upperAngle * RADIANS_TO_DEGREES;
+			record.hingeAxis.maxRotation = -def.lowerAngle * RADIANS_TO_DEGREES;
+		}
+		if ( def.enableMotor )
+		{
+			record.hingeAxis.angularVelocity = -def.motorSpeed * RADIANS_TO_DEGREES;
+			record.hingeAxis.torque = ( def.maxMotorTorque / IVP_TO_SOURCE_SQUARED ) * RADIANS_TO_DEGREES;
+		}
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_FIXED:
+	{
+		vphysics_save_constraintfixed_t record = {};
+		record.attachedRefXform = RoundTripTransform( m_AttachedRefXform );
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_BALLSOCKET:
+	{
+		vphysics_save_constraintballsocket_t record = {};
+		for ( int i = 0; i < 2; ++i )
+			record.constraintPosition[i] = ToSource( RoundTripPosition( m_Anchors[i] ) );
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_SLIDING:
+	{
+		const b3PrismaticJointDef &def = m_Definition.m_Prismatic;
+		vphysics_save_constraintsliding_t record = {};
+		record.attachedRefXform = RoundTripRotation( m_AttachedRefXform );
+		record.slideAxisRef = ToSource( m_SlideAxis );
+		if ( def.enableLimit )
+		{
+			record.limitMin = RoundTripLength( def.lowerTranslation );
+			record.limitMax = RoundTripLength( def.upperTranslation );
+		}
+		if ( def.enableMotor )
+		{
+			record.friction = def.maxMotorForce;
+			record.velocity = def.motorSpeed;
+		}
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_PULLEY:
+	{
+		vphysics_save_constraintpulley_t record = {};
+		for ( int i = 0; i < 2; ++i )
+		{
+			record.pulleyPosition[i] = ToSource( IVPToSource( m_Pulley.GetPulley( i ) ) );
+			record.objectPosition[i] = ToSource( IVPToSource( m_Pulley.GetAnchor( i ) ) );
+		}
+		record.totalLength = m_Pulley.GetLength() * IVP_TO_SOURCE;
+		record.gearRatio = m_Pulley.GetGearRatio();
+		record.isRigid = m_Pulley.IsRigid();
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_LENGTH:
+	{
+		vphysics_save_constraintlength_t record = {};
+		for ( int i = 0; i < 2; ++i )
+			record.objectPosition[i] = ToSource( IVPToSource( m_Length.GetAnchor( i ) ) );
+		record.totalLength = m_Length.GetMaxLength() * IVP_TO_SOURCE;
+		record.minLength = m_Length.GetMinLength() * IVP_TO_SOURCE;
+		record.constraint = breakable;
+		pSave->WriteAll( &record );
+		break;
+	}
+	case CONSTRAINT_RAGDOLL:
+	{
+		vphysics_save_constraintragdoll_t record = {};
+		record.constraint = breakable;
+		const int *slotAxes = m_RagdollFrames.m_SlotAxes;
+		matrix3x4_t *const matrices[2] = { &record.constraintToReference, &record.constraintToAttached };
+		for ( int i = 0; i < 2; ++i )
+		{
+			const b3Vec3 *rows = m_RagdollFrames.m_Rows[i];
+			b3Vec3 columns[3];
+			columns[slotAxes[CRagdollSolver::SLOT_TWIST]] = rows[RagdollFrames_t::ROW_TWIST];
+			columns[slotAxes[CRagdollSolver::SLOT_PLANE]] = rows[RagdollFrames_t::ROW_PLANE];
+			columns[slotAxes[CRagdollSolver::SLOT_CONE]] = rows[RagdollFrames_t::ROW_CONE];
+			SetMatrixColumn( *matrices[i], 0, IVPToSourceAxis( columns[0] ) );
+			SetMatrixColumn( *matrices[i], 1, IVPToSourceAxis( columns[2] ) );
+			SetMatrixColumn( *matrices[i], 2, b3Neg( IVPToSourceAxis( columns[1] ) ) );
+			SetMatrixColumn( *matrices[i], 3, IVPToSource( m_RagdollFrames.m_Origins[i] ) );
 		}
 
-		if ( *ppConstraint )
+		const float flInverseMass = m_pReference->GetInvMass();
+		for ( int i = 0; i < 3; ++i )
 		{
-			(*ppConstraint)->SetGameData( params.pGameData );
+			int nSlot = 0;
+			while ( slotAxes[nSlot] != IVP_TO_SOURCE_AXIS[i] )
+				++nSlot;
+
+			const CRagdollSolver::Limit_t &limit = m_Ragdoll.GetLimit( static_cast<CRagdollSolver::Slot_t>( nSlot ) );
+			float flLower = m_RagdollLimits[nSlot][0], flUpper = m_RagdollLimits[nSlot][1];
+			if ( nSlot == CRagdollSolver::SLOT_TWIST )
+			{
+				flLower = -m_RagdollLimits[nSlot][1];
+				flUpper = -m_RagdollLimits[nSlot][0];
+			}
+
+			constraint_axislimit_t &axis = record.axes[i];
+			axis.minRotation = i == 2 ? flUpper * -RADIANS_TO_DEGREES : flLower * RADIANS_TO_DEGREES;
+			axis.maxRotation = i == 2 ? flLower * -RADIANS_TO_DEGREES : flUpper * RADIANS_TO_DEGREES;
+			axis.angularVelocity = limit.m_flTargetSpeed * RADIANS_TO_DEGREES;
+			axis.torque = flInverseMass * limit.m_flMaxTorque;
 		}
-		return true;
+		record.onlyAngularLimits = m_bOnlyAngularLimits;
+		record.isActive = m_pPrivateGroup ? m_pPrivateGroup->IsActive() : true;
+		record.useClockwiseRotations = false;
+		pSave->WriteAll( &record );
+		break;
 	}
-
-	// inert constraint, create an empty shell
-	*ppConstraint = new CPhysicsConstraint( NULL, NULL );
-	return true;
+	default:
+		break;
+	}
 }
 
-
-bool SavePhysicsConstraintGroup( const physsaveparams_t &params, CPhysicsConstraintGroup *pConstraintGroup )
+const char *CPhysicsConstraint::GetSolverName() const
 {
-	vphysics_save_cphysicsconstraintgroup_t groupTemplate;
-	memset( &groupTemplate, 0, sizeof(groupTemplate) );
-
-	pConstraintGroup->WriteToTemplate( groupTemplate );
-	params.pSave->WriteAll( &groupTemplate );
-	return true;
-}
-
-bool RestorePhysicsConstraintGroup( const physrestoreparams_t &params, CPhysicsConstraintGroup **ppConstraintGroup )
-{
-	vphysics_save_cphysicsconstraintgroup_t groupTemplate;
-	memset( &groupTemplate, 0, sizeof(groupTemplate) );
-	params.pRestore->ReadAll( &groupTemplate );
-	if ( groupTemplate.errorTolerance == 0.0f && groupTemplate.minErrorTicks == 0 )
+	switch ( m_nType )
 	{
-		constraint_groupparams_t tmp;
-		tmp.Defaults();
-		groupTemplate.minErrorTicks = tmp.minErrorTicks;
-		groupTemplate.errorTolerance = tmp.errorTolerance;
+	case CONSTRAINT_RAGDOLL:
+		return "ragdoll";
+	case CONSTRAINT_HINGE:
+		return "hinge";
+	case CONSTRAINT_FIXED:
+		return "fixed";
+	case CONSTRAINT_BALLSOCKET:
+		return "ball_socket";
+	case CONSTRAINT_SLIDING:
+		return "prismatic";
+	case CONSTRAINT_PULLEY:
+		return "pulley";
+	default:
+		return "stiff_spring";
 	}
-	CPhysicsEnvironment *pEnvironment = (CPhysicsEnvironment *)params.pEnvironment;
-	*ppConstraintGroup = (CPhysicsConstraintGroup *)pEnvironment->CreateConstraintGroup( groupTemplate );
-	if ( *ppConstraintGroup && groupTemplate.isActive )
-	{
-		g_ConstraintGroupActivateList.AddToTail( *ppConstraintGroup );
-	}
-	return true;
-}
-
-
-void PostRestorePhysicsConstraintGroup()
-{
-	MEM_ALLOC_CREDIT();
-	for ( int i = 0; i < g_ConstraintGroupActivateList.Count(); i++ )
-	{
-		g_ConstraintGroupActivateList[i]->Activate();
-	}
-	g_ConstraintGroupActivateList.Purge();
 }

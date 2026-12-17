@@ -6,6 +6,7 @@ Read more info about SourceDEFUN, why it was created, and features here: [Source
 ## Special thanks
 * [valberrie](https://github.com/valberrie) - CMake port
 * [Maksymilian Wilczyński](https://github.com/maksw2) - For [helping me](https://github.com/SourceDEFUN/OldVersion/commits?author=maksw2) back when i was learning how to code in C++ 😅
+* [Asphaltian](https://github.com/Asphaltian) - For [porting](https://github.com/Asphaltian/VPhysics-Box3D) [Box3D](https://github.com/erincatto/box3d) into Source SDK.
 * [LWSS](https://github.com/LWSS) - For RmlUI implementation, though it's on CS:GO engine branch.
 
 ## Announcement: Wanted!~

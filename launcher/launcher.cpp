@@ -1187,7 +1187,7 @@ DLL_EXPORT int LauncherMain( int argc, char **argv )
 #endif // LINUX
 
 #ifdef USE_SDL
-	Msg("SDL version %d.%d.%d revision %s\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION, SDL_GetRevision());
+	Msg("Using %s.\n", SDL_GetRevision());
 #endif
 
 #if (defined LINUX || defined PLATFORM_BSD) && defined USE_SDL && defined TOGLES && !defined ANDROID

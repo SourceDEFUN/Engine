@@ -10,7 +10,7 @@
 #include "vphysics/object_hash.h"
 #include "vphysics/collision_set.h"
 #include "tier1/tier1.h"
-#include "ivu_vhash.hxx"
+// #include "ivu_vhash.hxx"
 
 
 
@@ -101,7 +101,7 @@ private:
 class CPhysicsInterface : public CTier1AppSystem<IPhysics>
 {
 public:
-	CPhysicsInterface() : m_pCollisionSetHash(NULL) {}
+	CPhysicsInterface() /*: m_pCollisionSetHash(NULL)*/ {}
 	virtual void *QueryInterface( const char *pInterfaceName );
 	virtual	IPhysicsEnvironment *CreateEnvironment( void );
 	virtual void DestroyEnvironment( IPhysicsEnvironment *pEnvironment );
@@ -115,7 +115,7 @@ public:
 private:
 	CUtlVector<IPhysicsEnvironment *>	m_envList;
 	CUtlVector<CPhysicsCollisionSet>	m_collisionSets;
-	IVP_VHash_Store						*m_pCollisionSetHash;
+	// IVP_VHash_Store						*m_pCollisionSetHash;
 };
 
 
@@ -144,9 +144,9 @@ void *CPhysicsInterface::QueryInterface( const char *pInterfaceName )
 //-----------------------------------------------------------------------------
 IPhysicsEnvironment *CPhysicsInterface::CreateEnvironment( void )
 {
-	IPhysicsEnvironment *pEnvironment = CreatePhysicsEnvironment();
-	m_envList.AddToTail( pEnvironment );
-	return pEnvironment;
+	// IPhysicsEnvironment *pEnvironment = CreatePhysicsEnvironment();
+	// m_envList.AddToTail( pEnvironment );
+	// return pEnvironment;
 }
 
 void CPhysicsInterface::DestroyEnvironment( IPhysicsEnvironment *pEnvironment )
@@ -177,10 +177,10 @@ void CPhysicsInterface::DestroyObjectPairHash( IPhysicsObjectPairHash *pHash )
 // client and server in single player.  So you can't have different client/server rules.
 IPhysicsCollisionSet *CPhysicsInterface::FindOrCreateCollisionSet( unsigned int id, int maxElementCount )
 {
-	if ( !m_pCollisionSetHash )
-	{
-		m_pCollisionSetHash = new IVP_VHash_Store(256);
-	}
+	// if ( !m_pCollisionSetHash )
+	// {
+	// 	m_pCollisionSetHash = new IVP_VHash_Store(256);
+	// }
 	Assert( id != 0 );
 	Assert( maxElementCount <= 32 );
 	if ( maxElementCount > 32 )
@@ -190,32 +190,32 @@ IPhysicsCollisionSet *CPhysicsInterface::FindOrCreateCollisionSet( unsigned int 
 	if ( pSet )
 		return pSet;
 	intp index = m_collisionSets.AddToTail();
-	m_pCollisionSetHash->add_elem( (void *)(intp)id, (void *)(intp)(index+1) );
+	// m_pCollisionSetHash->add_elem( (void *)(intp)id, (void *)(intp)(index+1) );
 	return &m_collisionSets[index];
 }
 
 IPhysicsCollisionSet *CPhysicsInterface::FindCollisionSet( unsigned int id )
 {
-	if ( m_pCollisionSetHash )
-	{
-		intp index = (intp)m_pCollisionSetHash->find_elem( (void *)(intp)id );
-		if ( index > 0 )
-		{
-			Assert( index <= m_collisionSets.Count() );
-			if ( index <= m_collisionSets.Count() )
-			{
-				return &m_collisionSets[index-1];
-			}
-		}
-	}
+	// if ( m_pCollisionSetHash )
+	// {
+	// 	intp index = (intp)m_pCollisionSetHash->find_elem( (void *)(intp)id );
+	// 	if ( index > 0 )
+	// 	{
+	// 		Assert( index <= m_collisionSets.Count() );
+	// 		if ( index <= m_collisionSets.Count() )
+	// 		{
+	// 			return &m_collisionSets[index-1];
+	// 		}
+	// 	}
+	// }
 	return NULL;
 }
 
 void CPhysicsInterface::DestroyAllCollisionSets()
 {
 	m_collisionSets.Purge();
-	delete m_pCollisionSetHash;
-	m_pCollisionSetHash = NULL;
+	// delete m_pCollisionSetHash;
+	// m_pCollisionSetHash = NULL;
 }
 
 	
