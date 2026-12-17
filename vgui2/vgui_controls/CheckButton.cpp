@@ -27,34 +27,21 @@ void CheckImage::Paint()
 	// draw background
 	if (_CheckButton->IsEnabled() && _CheckButton->IsCheckButtonCheckable() )
 	{
-		DrawSetTextColor(_bgColor);
+		DrawSetColor(_bgColor);
 	}
 	else
 	{
-		DrawSetTextColor(_CheckButton->GetDisabledBgColor());
+		DrawSetColor(_CheckButton->GetDisabledBgColor());
 	}
-	DrawPrintChar(0, 1, 'g');
-
-	// draw border box
-	DrawSetTextColor(_borderColor1);
-	DrawPrintChar(0, 1, 'e');
-	DrawSetTextColor(_borderColor2);
-	DrawPrintChar(0, 1, 'f');
+	DrawFilledRect(0, 0, 32, 16);
 
 	// draw selected check
+	if ( !_CheckButton->IsEnabled() )	DrawSetColor( _CheckButton->GetDisabledFgColor() );
+	else								DrawSetColor(_checkColor);
 	if (_CheckButton->IsSelected())
-	{
-		if ( !_CheckButton->IsEnabled() )
-		{
-			DrawSetTextColor( _CheckButton->GetDisabledFgColor() );
-		}
-		else
-		{
-			DrawSetTextColor(_checkColor);
-		}
-
-		DrawPrintChar(0, 2, 'b');
-	}
+		DrawFilledRect(16, 1, 31, 14);
+	else
+		DrawFilledRect(1, 1, 14, 14);
 }
 
 DECLARE_BUILD_FACTORY_DEFAULT_TEXT( CheckButton, CheckButton );

@@ -56,7 +56,8 @@ RatioToAspectMode_t g_RatioToAspectModes[] =
 	{	0,		4.0f / 3.0f },
 	{	1,		16.0f / 9.0f },
 	{	2,		16.0f / 10.0f },
-	{	2,		1.0f },
+	{	3,		21.0f / 9.0f },
+	{	3,		1.0f },
 };
 
 struct AAMode_t
@@ -908,16 +909,17 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 	m_pThirdPartyCredits->SetVisible(false);
 	m_pHDContent = new CheckButton( this, "HDContentButton", "#GameUI_HDContent" );
 
-	char pszAspectName[3][64];
-	const wchar_t *unicodeText;
+	char pszAspectName[4][8];
 	g_pVGuiLocalize->ConvertUnicodeToANSI(L"4:3", pszAspectName[0], 32);
 	g_pVGuiLocalize->ConvertUnicodeToANSI(L"16:9", pszAspectName[1], 32);
 	g_pVGuiLocalize->ConvertUnicodeToANSI(L"16:10", pszAspectName[2], 32);
+	g_pVGuiLocalize->ConvertUnicodeToANSI(L"21:9", pszAspectName[3], 32);
 
 #ifndef ANDROID
 	int iNormalItemID = m_pAspectRatio->AddItem( pszAspectName[0], NULL );
 	int i16x9ItemID = m_pAspectRatio->AddItem( pszAspectName[1], NULL );
 	int i16x10ItemID = m_pAspectRatio->AddItem( pszAspectName[2], NULL );
+	int i21x9ItemID = m_pAspectRatio->AddItem( pszAspectName[3], NULL );
 
 	const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 
@@ -934,6 +936,9 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 	case 2:
 		m_pAspectRatio->ActivateItem( i16x10ItemID );
 		break;
+	case 3:
+		m_pAspectRatio->ActivateItem( i21x9ItemID );
+		break;
 	}
 #else
 	int iNormalItemID = m_pAspectRatio->AddItem( "undefined", NULL );
@@ -943,7 +948,7 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 #endif
 
 	char pszVRModeName[2][64];
-	unicodeText = g_pVGuiLocalize->Find("#GameUI_Disabled");
+	const wchar_t *unicodeText = g_pVGuiLocalize->Find("#GameUI_Disabled");
 	g_pVGuiLocalize->ConvertUnicodeToANSI(unicodeText, pszVRModeName[0], 32);
 	unicodeText = g_pVGuiLocalize->Find("#GameUI_Enabled");
 	g_pVGuiLocalize->ConvertUnicodeToANSI(unicodeText, pszVRModeName[1], 32);
@@ -1063,11 +1068,15 @@ void COptionsSubVideo::PrepareResolutionList() // Secton: this code was too dogs
 		{ 3840, 2160, "4K UHD" },
 
 		{ 1280, 800, "WXGA" },   // 16x10
-		{ 1440, 900, "WXGA+" },   // 16x10
+		{ 1440, 900, "WXGA+" },
 		{ 1680, 1050, "WSXGA+" },
 		{ 1920, 1200, "WUXGA" },
 		{ 2560, 1600, "WQXGA" },
-		{ 3840, 2400, "WQUXGA" }
+		{ 3840, 2400, "WQUXGA" },
+
+		{ 2560, 1080, "UWFHD" }, // 21x9
+		{ 3440, 1440, "UWQHD" },
+		{ 5120, 2160, "5K UW" }
 	};
 	// get the currently selected resolution
 	char sz[256];
@@ -1130,7 +1139,7 @@ void COptionsSubVideo::PrepareResolutionList() // Secton: this code was too dogs
 			Height = desktopHeight;
 		}
 #endif
-		Q_snprintf( sz, ARRAYSIZE( sz ), "%d x %d %s", Width, Height,
+		Q_snprintf( sz, ARRAYSIZE( sz ), "%d x %d (%s)", Width, Height,
 		           sizeof(s_Resolutions[i].standard) != 0 ? s_Resolutions[i].standard : "" );
 		m_pMode->SetText( sz );
 		}

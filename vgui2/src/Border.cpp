@@ -34,7 +34,7 @@ Border::Border()
 	_name = NULL;
 	m_eBackgroundType = IBorder::BACKGROUND_FILLED;
 
-	memset(_sides, 0, sizeof(_sides));
+	_side = {};
 }
 
 //-----------------------------------------------------------------------------
@@ -43,11 +43,7 @@ Border::Border()
 Border::~Border()
 {
 	delete [] _name;
-
-	for (int i = 0; i < 4; i++)
-	{
-		delete [] _sides[i].lines;
-	}
+	delete [] _side.lines;
 }
 
 //-----------------------------------------------------------------------------
@@ -88,9 +84,9 @@ void Border::Paint(int x, int y, int wide, int tall, int breakSide, int breakSta
 	// iterate through and draw all lines
 	// draw left
 	int i;
-	for (i = 0; i < _sides[SIDE_LEFT].count; i++)
+	for (i = 0; i < _side.count; i++)
 	{
-		line_t *line = &(_sides[SIDE_LEFT].lines[i]);
+		line_t *line = &(_side.lines[i]);
 		g_pSurface->DrawSetColor(line->col[0], line->col[1], line->col[2], line->col[3]);
 
 		if (breakSide == SIDE_LEFT)
@@ -115,9 +111,9 @@ void Border::Paint(int x, int y, int wide, int tall, int breakSide, int breakSta
 	}
 
 	// draw top
-	for (i = 0; i < _sides[SIDE_TOP].count; i++)
+	for (i = 0; i < _side.count; i++)
 	{
-		line_t *line = &(_sides[SIDE_TOP].lines[i]);
+		line_t *line = &(_side.lines[i]);
 		g_pSurface->DrawSetColor(line->col[0], line->col[1], line->col[2], line->col[3]);
 		
 		if (breakSide == SIDE_TOP)
@@ -142,17 +138,17 @@ void Border::Paint(int x, int y, int wide, int tall, int breakSide, int breakSta
 	}
 
 	// draw right
-	for (i = 0; i < _sides[SIDE_RIGHT].count; i++)
+	for (i = 0; i < _side.count; i++)
 	{
-		line_t *line = &(_sides[SIDE_RIGHT].lines[i]);
+		line_t *line = &(_side.lines[i]);
 		g_pSurface->DrawSetColor(line->col[0], line->col[1], line->col[2], line->col[3]);
 		g_pSurface->DrawFilledRect(wide - (i+1), y + line->startOffset, (wide - (i+1)) + 1, tall - line->endOffset);
 	}
 
 	// draw bottom
-	for (i = 0; i < _sides[SIDE_BOTTOM].count; i++)
+	for (i = 0; i < _side.count; i++)
 	{
-		line_t *line = &(_sides[SIDE_BOTTOM].lines[i]);
+		line_t *line = &(_side.lines[i]);
 		g_pSurface->DrawSetColor(line->col[0], line->col[1], line->col[2], line->col[3]);
 		g_pSurface->DrawFilledRect(x + line->startOffset, tall - (i+1), wide - line->endOffset, (tall - (i+1)) + 1);
 	}
@@ -208,15 +204,15 @@ void Border::ParseSideSettings(int side_index, KeyValues *inResourceData, ISchem
 	}
 
 	// allocate memory
-	_sides[side_index].count = count;
-	_sides[side_index].lines = new line_t[count];
+	_side.count = count;
+	_side.lines = new line_t[count];
 
 	// iterate through the keys
 	//!! this loads in order, ignoring key names
 	int index = 0;
 	for (kv = inResourceData->GetFirstSubKey(); kv != NULL; kv = kv->GetNextKey())
 	{
-		line_t *line = &(_sides[side_index].lines[index]);
+		line_t *line = &(_side.lines[index]);
 
 		// this is the color name, get that from the color table
 		const char *col = kv->GetString("color", NULL);

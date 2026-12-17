@@ -71,7 +71,7 @@ private:
 		line_t *lines;
 	};
 
-	side_t _sides[4];	// left, top, right, bottom
+	side_t _side;	// left, top, right, bottom
 	backgroundtype_e m_eBackgroundType;
 
 	friend class VPanel;
