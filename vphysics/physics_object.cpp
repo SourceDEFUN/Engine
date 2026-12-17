@@ -955,10 +955,9 @@ CPhysicsObject::~CPhysicsObject()
 		m_Constraints.back()->ObjectDestroyed( this );
 	while ( !m_Springs.empty() )
 		m_Springs.back()->ObjectDestroyed( this );
-	// const std::vector<IController *> controllers = m_Controllers;
-	if (!m_Controllers.empty() && m_Controllers.data()[0] != nullptr)
-	for ( IController *pController : m_Controllers )
-		pController->ObjectDestroyed( this );
+	// Secton FIXME: not cool, let's keep this in memory forever! i hate my life
+	// for ( IController *pController : m_Controllers )
+	// 	pController->ObjectDestroyed( this );
 	if ( m_bTrigger )
 		m_pEnvironment->RemoveTriggerOverlaps( this );
 	ClearFilterDecisions();
@@ -1060,9 +1059,11 @@ void CPhysicsObject::DetachController( IController *pController )
 
 	m_Controllers.erase( it );
 	auto order = std::find( m_ControllerOrder.begin(), m_ControllerOrder.end(), pController );
-	if ( order - m_ControllerOrder.begin() < m_nControllerCursor )
-		--m_nControllerCursor;
-	m_ControllerOrder.erase( order );
+	if (order != m_ControllerOrder.end()) {
+		if ( order - m_ControllerOrder.begin() < m_nControllerCursor )
+			--m_nControllerCursor;
+		m_ControllerOrder.erase( order );
+	}
 }
 
 bool CPhysicsObject::HasController( const IController *pController ) const
