@@ -1179,9 +1179,7 @@ DLL_EXPORT int LauncherMain( int argc, char **argv )
 	Msg("Using %s.\n", SDL_GetRevision());
 #endif
 
-#if (defined LINUX || defined PLATFORM_BSD) && defined USE_SDL && defined TOGLES
-	SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, "1");
-#endif
+	// SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, "1");
 
 #ifdef WIN32
 	SetAppInstance( hInstance );

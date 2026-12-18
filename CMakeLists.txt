@@ -41,7 +41,7 @@ endif()
 
 if(BUILD_GL)
     add_compile_definitions(DX_TO_GL_ABSTRACTION GL_GLEXT_PROTOTYPES BINK_VIDEO)
-    add_compile_definitions(TOGL) # TOGLES before.
+    add_compile_definitions(TOGL)
 endif()
 
 if(ARCHITECTURE STREQUAL 64bit)
@@ -178,7 +178,7 @@ if(NOT BUILD_DEDICATED)
     endif ()
 
     if(BUILD_GL)
-        add_subdirectory(togl) # togles before.
+        add_subdirectory(togl)
     endif()
 
     if(BUILD_OPUS)

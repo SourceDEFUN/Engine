@@ -23,14 +23,10 @@
 //  THE SOFTWARE.
 //
 
-#ifdef TOGLES
-#include "togles/rendermechanism.h"
-#else
-
 #ifndef RENDERMECHANISM_H
 #define RENDERMECHANISM_H
 
-#if defined(DX_TO_GL_ABSTRACTION)
+#ifdef DX_TO_GL_ABSTRACTION
 
 #undef PROTECTED_THINGS_ENABLE
 
