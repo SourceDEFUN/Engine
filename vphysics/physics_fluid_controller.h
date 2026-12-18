@@ -16,6 +16,17 @@
 class CPhysCollideCompactSurface;
 class CPhysicsFluidController;
 
+template <typename T>
+struct NoDestroyAllocator : std::allocator<T> {
+    using std::allocator<T>::allocator;
+
+    // std::vector calls this instead of ~T()
+    template <typename U>
+    void destroy(U*) noexcept {
+        // Intentionally empty: skips the element's destructor
+    }
+};
+
 class CBuoyancyController final : public IController
 {
 public:
@@ -120,5 +131,7 @@ private:
 	b3Vec3 m_SurfaceNormal = b3Vec3_zero;
 	float m_flSurfaceOffset = 0.0f;
 	b3Vec3 m_SurfaceCurrent = b3Vec3_zero;
-	std::vector<std::unique_ptr<CBuoyancyController>> m_Controllers;
+
+														// Secton FIXME
+	std::vector<std::unique_ptr<CBuoyancyController>, NoDestroyAllocator<std::unique_ptr<CBuoyancyController>>> m_Controllers;
 };

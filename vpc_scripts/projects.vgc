@@ -329,21 +329,6 @@ $Project "glview"
 	"utils\glview\glview.vpc" [$WIN32]
 }
 
-$Project "hammer_dll"
-{
-	"hammer\hammer_dll.vpc" [$WIN32]
-}
-
-$Project "hammer_launcher"
-{
-	"hammer_launcher\hammer_launcher.vpc" [$WIN32]
-}
-
-$Project "havana_constraints"
-{
-	"ivp\havana\havana_constraints.vpc" [$WINDOWS||$X360||$POSIX]
-}
-
 $Project "height2normal"
 {
 	"utils\height2normal\height2normal.vpc" [$WIN32]
@@ -354,15 +339,6 @@ $Project "height2ssbump"
 	"utils\height2ssbump\height2ssbump.vpc" [$WIN32]
 }
 
-$Project "hk_base"
-{
-	"ivp\havana\havok\hk_base\hk_base.vpc" [$WINDOWS||$X360||$POSIX]
-}
-
-$Project "hk_math"
-{
-	"ivp\havana\havok\hk_math\hk_math.vpc" [$WINDOWS||$X360||$POSIX]
-}
 $Project "particles"
 {
 	"particles\particles.vpc"
@@ -437,11 +413,6 @@ $Project "inputtest"
 	"unittests\inputtest\inputtest.vpc" [$WIN32]
 }
 
-$Project "ivp_compactbuilder"
-{
-	"ivp\ivp_compact_builder\ivp_compactbuilder.vpc" [$WINDOWS||$X360||$POSIX]
-}
-
 $Project "itemtest_com"
 {
 //	"utils\itemtest\itemtest_com.vpc"
@@ -455,11 +426,6 @@ $Project "itemtest_controls"
 $Project "itemtest_lib"
 {
 //	"utils\itemtest_lib\itemtest_lib.vpc"
-}
-
-$Project "ivp_physics"
-{
-	"ivp\ivp_physics\ivp_physics.vpc" [$WINDOWS||$X360||$POSIX]
 }
 
 $Project "jpeglib"

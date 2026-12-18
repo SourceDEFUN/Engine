@@ -23,10 +23,3 @@
 #include "physics_material.h"
 #include "physics_environment.h"
 #include "physics_object.h"
-
-// ivp
-// #include "ivp_physics.hxx"
-// #include "ivp_core.hxx"
-// #include "ivp_templates.hxx"
-
-// havok

@@ -688,7 +688,7 @@ bool CPhysicsVehicleController::GetWheelContactPoint( int index, Vector *pContac
 	}
 
 	m_pWheels[index]->GetPosition( pContactPoint, nullptr );
-	return m_pEnvironment->GetStrongestContact( m_pWheels[index], *pContactPoint, *pSurfaceProps );
+	return m_pEnvironment->GetStrongestContact( m_pWheels[index], *pContactPoint, pSurfaceProps );
 }
 
 void CPhysicsVehicleController::SetSpringLength( int wheelIndex, float length )

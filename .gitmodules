@@ -1,6 +1,3 @@
-[submodule "ivp"]
-	path = ivp
-	url = https://github.com/valberrie/icepick-physics.git
 [submodule "lib"]
 	path = lib
 	url = https://github.com/nillerusr/source-engine-libs.git

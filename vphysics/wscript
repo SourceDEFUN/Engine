@@ -47,16 +47,7 @@ def build(bld):
 		'.',
 		'../public',
 		'../public/tier0',
-		'../public/tier1',
-		'../ivp/ivp_intern',
-		'../ivp/ivp_collision',
-		'../ivp/ivp_physics',
-		'../ivp/ivp_surface_manager',
-		'../ivp/ivp_utility',
-		'../ivp/ivp_controller',
-		'../ivp/ivp_compact_builder',
-		'../ivp/havana/havok',
-		'../ivp/havana'
+		'../public/tier1'
 	]
 
 	defines = []

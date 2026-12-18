@@ -3920,7 +3920,7 @@ bool CPhysicsEnvironment::GetContactPoint( const CPhysicsObject *pObject, Vector
 	return true;
 }
 
-bool CPhysicsEnvironment::GetStrongestContact( const CPhysicsObject *pObject, Vector &point, int &nSurface ) const
+bool CPhysicsEnvironment::GetStrongestContact( const CPhysicsObject *pObject, Vector &point, int *nSurface ) const
 {
 	float flBestForce = -1.0f;
 	bool bContact = false;
@@ -3932,7 +3932,8 @@ bool CPhysicsEnvironment::GetStrongestContact( const CPhysicsObject *pObject, Ve
 
 		flBestForce = flForce;
 		point = pFriction->m_Point;
-		nSurface = pFriction->m_Materials[pFriction->m_pObjects[0] == pObject ? 1 : 0];
+		if (nSurface != nullptr)
+			nSurface = pFriction->m_Materials[pFriction->m_pObjects[0] == pObject ? 1 : 0];
 		bContact = true;
 	}
 	return bContact;

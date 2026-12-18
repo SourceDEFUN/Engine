@@ -144,11 +144,6 @@ add_subdirectory(engine)
 add_subdirectory(game/server)
 
 add_subdirectory(box3d)
-# add_subdirectory(ivp/havana)
-# add_subdirectory(ivp/havana/havok/hk_base)
-# add_subdirectory(ivp/havana/havok/hk_math)
-# add_subdirectory(ivp/ivp_compact_builder)
-# add_subdirectory(ivp/ivp_physics)
 
 add_subdirectory(materialsystem)
 add_subdirectory(materialsystem/shaderlib)

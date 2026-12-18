@@ -279,7 +279,7 @@ public:
 	const std::vector<ContactNormal_t> &GetContactNormals( const CPhysicsObject *pObject );
 	bool GetContactPoint( const CPhysicsObject *pObject, Vector *pContactPoint, IPhysicsObject **ppContactObject ) const;
 	bool HasFrictionContact( const CPhysicsObject *pObject ) const;
-	bool GetStrongestContact( const CPhysicsObject *pObject, Vector &point, int &nSurface ) const;
+	bool GetStrongestContact( const CPhysicsObject *pObject, Vector &point, int *nSurface ) const;
 
 private:
 	static constexpr int SUBSTEP_COUNT = 4;

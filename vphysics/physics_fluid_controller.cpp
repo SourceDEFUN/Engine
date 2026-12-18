@@ -723,6 +723,7 @@ CBuoyancyController::~CBuoyancyController()
 
 void CBuoyancyController::Prepare()
 {
+	if (!m_pObject || !m_pObject->GetEnvironment()) return;
 	CPhysicsObject *pObject = m_pObject;
 	m_nPreparedStep = pObject->GetEnvironment()->GetStepCount();
 	const bool bSimulate = !pObject->GetShadowController() && ( pObject->GetCallbackFlags() & CALLBACK_DO_FLUID_SIMULATION );

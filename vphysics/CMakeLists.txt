@@ -14,7 +14,6 @@ add_library(vphysics SHARED
 		conversion.cpp
 		create_interface.cpp
 		parse_file.cpp
-		# main.cpp
 		physics.cpp
 		physics_car_system.cpp
 		physics_collide.cpp
@@ -46,13 +45,15 @@ add_library(vphysics SHARED
 		compact_builder/surface_builder_ledge_soup.cpp
 		compact_builder/surface_builder_pointsoup.cpp
 		compact_builder/template_polygon.cpp
-		# ../public/tier0/memoverride.cpp
+		../public/tier0/memoverride.cpp
 )
 
+find_package( Threads REQUIRED )
+target_compile_options(vphysics PRIVATE -U_FORTIFY_SOURCE)
 target_include_directories(vphysics PRIVATE ${CMAKE_SOURCE_DIR}/box3d/include ${CMAKE_CURRENT_LIST_DIR}/compact_builder ${CMAKE_CURRENT_LIST_DIR}/qhull)
 include(Qhull.cmake)
 
-add_dependencies(vphysics tier0 tier1 tier2 vstdlib)
-target_link_libraries(vphysics PRIVATE tier0 tier1 tier2 vstdlib box3d::box3d qhull)
+add_dependencies(vphysics tier0 tier1 box3d::box3d qhull Threads::Threads)
+target_link_libraries(vphysics PRIVATE tier0 tier1 box3d::box3d qhull Threads::Threads)
 
 install(TARGETS vphysics DESTINATION bin)
