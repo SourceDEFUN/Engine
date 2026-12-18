@@ -33,7 +33,7 @@ find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
 target_include_directories(tier0 PRIVATE SDL3::SDL3)
 
 # TODO: change the names of these macros
-target_compile_definitions(tier0 PRIVATE TIER0_DLL_EXPORT=1 WAF_CFLAGS=${CMAKE_CXX_FLAGS} WAF_LDFLAGS=${CMAKE_SHARED_LINKER_FLAGS})
+target_compile_definitions(tier0 PRIVATE TIER0_DLL_EXPORT=1)
 
 if(WIN32)
     target_sources(tier0 PRIVATE assert_dialog.rc platform.cpp pme.cpp win32consoleio.cpp)

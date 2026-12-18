@@ -4,8 +4,6 @@
 *.vpc.*
 *.project
 *obj_*
-.waf*
-.lock-waf*
 __pycache__
 *.pyc
 .vs/
@@ -34,7 +32,6 @@ build*/
 Build*/
 .cache/
 .ccache/
-waf3*/
 .vscode/
 .depproj/
 source-engine.sln

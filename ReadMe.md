@@ -26,17 +26,16 @@ It is and will be possible. However, playing games with 20th Anniversary updates
 
 
 ## Building
-SourceDEFUN no longer uses [Valve Project Creator](https://developer.valvesoftware.com/wiki/Valve_Project_Creator) in favor of CMake. WAF is planned to be removed together with VPC as soon as CMake compiles SourceDEFUN with no problems.
+SourceDEFUN no longer uses [Valve Project Creator](https://developer.valvesoftware.com/wiki/Valve_Project_Creator) in favor of CMake.
+VPC is planned to be removed.
 
 ### Prerequisites
 1. Create a folder with any name and move into it (this is because CMake will install the build there)
 2. Clone SourceDEFUN
-3. Install [CMake](https://cmake.org/) or [Python](https://www.python.org/) (3; for WAF)
+3. Install [CMake](https://cmake.org/)
 4. Install SDL3, Opus, OpenSSL, [TODO] with your preferred package manager.
 
-Choose the game you want to build.
-* On CMake: `hl2` `episodic` (more soon!)
-* On WAF: `hl2` `hl2mp` `hl1` `episodic` `portal` `hl1mp` `cstrike` `dod`
+Choose the game you want to build: `hl2` `episodic` (more soon!)
 
 ### CMake (all platforms)
 > [!WARNING]
