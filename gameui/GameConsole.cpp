@@ -65,7 +65,7 @@ void CGameConsole::Initialize()
 		swide / 2 - offsetx,
 		offsety,
 		swide / 2,
-		(IsAndroid() ? 0.5f : 1.f )*(stall - (offsety * 2)));
+		1.f * (stall - (offsety * 2)));
 
 	m_bInitialized = true;
 }

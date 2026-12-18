@@ -54,9 +54,6 @@ add_compile_definitions(UseGUI_VGUI2) # TODO: make it changable in future!
 if(LINUX)
     add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=0 LINUX=1 _LINUX=1 POSIX=1 _POSIX=1 PLATFORM_POSIX=1 GNUC NO_HOOK_MALLOC _DLL_EXT=.so)
     add_compile_options(-U_FORTIFY_SOURCE -MMD -fno-strict-aliasing -fvisibility=hidden -mfpmath=sse)
-elseif(ANDROID EQUAL 1)
-    add_compile_definitions(ANDROID=1 _ANDROID=1 LINUX=1 _LINUX=1 POSIX=1 _POSIX=1 GNUC NO_HOOK_MALLOC _DLL_EXT=.so)
-    add_compile_options(-funwind-tables)
 elseif(WIN32)
     add_compile_definitions(WIN32=1 _WIN32=1 _WINDOWS _DLL_EXT=.dll _CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE _ALLOW_RUNTIME_LIBRARY_MISMATCH _ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH _ALLOW_MSC_VER_MISMATCH NO_X360_XDK)
     link_libraries(user32 shell32 gdi32 advapi32 dbghelp psapi ws2_32 rpcrt4 winmm wininet ole32 shlwapi imm32)
@@ -184,7 +181,7 @@ if(NOT BUILD_DEDICATED)
         add_subdirectory(togl) # togles before.
     endif()
 
-    if(BUILD_OPUS OR (ANDROID EQUAL 1))
+    if(BUILD_OPUS)
         add_subdirectory(engine/voice_codecs/opus)
     endif()
 endif()

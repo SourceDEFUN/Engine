@@ -23,8 +23,6 @@ target_link_libraries(vguimatsurface PRIVATE bitmap mathlib tier0 vgui_controls 
 
 if(WIN32)
     target_sources(vguimatsurface PRIVATE memorybitmap.cpp)
-elseif(ANDROID EQUAL 1)
-    target_link_libraries(vguimatsurface PRIVATE EXPAT)
 endif()
 
 install(TARGETS vguimatsurface DESTINATION bin)

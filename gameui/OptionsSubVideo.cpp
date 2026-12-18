@@ -915,7 +915,6 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 	g_pVGuiLocalize->ConvertUnicodeToANSI(L"16:10", pszAspectName[2], 32);
 	g_pVGuiLocalize->ConvertUnicodeToANSI(L"21:9", pszAspectName[3], 32);
 
-#ifndef ANDROID
 	int iNormalItemID = m_pAspectRatio->AddItem( pszAspectName[0], NULL );
 	int i16x9ItemID = m_pAspectRatio->AddItem( pszAspectName[1], NULL );
 	int i16x10ItemID = m_pAspectRatio->AddItem( pszAspectName[2], NULL );
@@ -940,12 +939,6 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 		m_pAspectRatio->ActivateItem( i21x9ItemID );
 		break;
 	}
-#else
-	int iNormalItemID = m_pAspectRatio->AddItem( "undefined", NULL );
-	m_pAspectRatio->ActivateItem( iNormalItemID );
-
-	m_pGammaButton->SetEnabled(false);
-#endif
 
 	char pszVRModeName[2][64];
 	const wchar_t *unicodeText = g_pVGuiLocalize->Find("#GameUI_Disabled");
@@ -994,10 +987,6 @@ COptionsSubVideo::COptionsSubVideo(vgui::Panel *parent) : PropertyPage(parent, N
 
 	m_pWindowed->AddItem( "#GameUI_Fullscreen", NULL );
 	m_pWindowed->AddItem( "#GameUI_Windowed", NULL );
-#endif
-
-#ifdef ANDROID
-	m_pWindowed->SetEnabled( false );
 #endif
 
 	LoadControlSettings("Resource\\OptionsSubVideo.res");
@@ -1456,12 +1445,10 @@ void COptionsSubVideo::OnTextChanged(Panel *pPanel, const char *pszText)
 			OnDataChanged();
 		}
 	}
-#ifndef ANDROID
 	else if (pPanel == m_pAspectRatio)
 	{
 		PrepareResolutionList();
 	}
-#endif
 	else if (pPanel == m_pWindowed)
 	{
 		PrepareResolutionList();
@@ -1500,15 +1487,8 @@ void		COptionsSubVideo::EnableOrDisableWindowedForVR()
 		m_pWindowed->SetEnabled( false );
 		m_pWindowed->ActivateItem( m_pWindowed->GetItemCount() - 1 );
 		m_pWindowed->GetTooltip()->SetText( "#GameUI_WindowedTooltip" );
-	}
-	else
-	{
-#ifdef ANDROID
-		m_pWindowed->SetEnabled( false );
-#else
+	} else
 		m_pWindowed->SetEnabled( true );
-#endif
-	}
 
 }
 

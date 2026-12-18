@@ -78,11 +78,6 @@ int MessageBox( HWND hWnd, const char *message, const char *header, unsigned uTy
 #define RELAUNCH_FILE "/tmp/hl2_relaunch"
 #endif
 
-#if defined ( ANDROID )
-#include <android/log.h>
-#include "jni.h"
-#endif
-
 #if defined( USE_SDL )
 extern void* CreateSDLMgr();
 #include "appframework/IAppSystemGroup.h"
@@ -254,11 +249,7 @@ bool GetExecutableName( char *out, int outSize )
 //-----------------------------------------------------------------------------
 char *GetBaseDirectory( void )
 {
-#ifdef ANDROID
-	return getenv("VALVE_GAME_PATH");
-#else
 	return g_szBasedir;
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -912,9 +903,7 @@ bool GrabSourceMutex()
 	CRC32_ProcessBuffer( &gameCRC, (void *)pchGameParam, Q_strlen( pchGameParam ) );
 	CRC32_Final( &gameCRC );
 
-#ifdef ANDROID
-	return true;
-#elif defined (LINUX) || defined(PLATFORM_BSD)
+#if defined (LINUX) || defined(PLATFORM_BSD)
 	/*
 	 * Linux
  	 */
@@ -1165,7 +1154,7 @@ DLL_EXPORT int LauncherMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
 DLL_EXPORT int LauncherMain( int argc, char **argv )
 #endif
 {
-#if (defined(LINUX) || defined(PLATFORM_BSD)) && !defined ANDROID
+#if defined(LINUX) || defined(PLATFORM_BSD)
 	// Temporary fix to stop us from crashing in printf/sscanf functions that don't expect
 	//  localization to mess with your "." and "," float seperators. Mac OSX also sets LANG
 	//  to en_US.UTF-8 before starting up (in info.plist I believe).
@@ -1190,7 +1179,7 @@ DLL_EXPORT int LauncherMain( int argc, char **argv )
 	Msg("Using %s.\n", SDL_GetRevision());
 #endif
 
-#if (defined LINUX || defined PLATFORM_BSD) && defined USE_SDL && defined TOGLES && !defined ANDROID
+#if (defined LINUX || defined PLATFORM_BSD) && defined USE_SDL && defined TOGLES
 	SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, "1");
 #endif
 

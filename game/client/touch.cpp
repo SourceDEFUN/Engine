@@ -23,11 +23,7 @@ extern ConVar default_fov;
 
 extern IMatSystemSurface *g_pMatSystemSurface;
 
-#ifdef ANDROID
-#define TOUCH_DEFAULT "1"
-#else
 #define TOUCH_DEFAULT "0"
-#endif
 
 extern ConVar sensitivity;
 

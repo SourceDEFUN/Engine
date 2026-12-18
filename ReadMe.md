@@ -47,9 +47,6 @@ I also recommend using CMake GUI frontend to change options easily, like which g
 ### macOS & \*BSD
 Wanted!
 
-### Android
-[TODO]
-
 ### Postrequisites
 Put your builded game's assets into the Build folder (`Engine/../Build/`). 
 

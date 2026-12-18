@@ -11,8 +11,4 @@ add_compile_definitions(_WINDOWS=1 PROTECTED_THINGS_ENABLE) # what
 add_dependencies(scenefilecache tier0 tier1)
 target_link_libraries(scenefilecache PRIVATE tier0 tier1)
 
-if(ANDROID EQUAL 1)
-    target_link_libraries(scenefilecache PRIVATE ANDROID_SUPPORT)
-endif()
-
 install(TARGETS scenefilecache DESTINATION bin)

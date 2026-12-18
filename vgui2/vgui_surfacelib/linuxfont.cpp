@@ -417,53 +417,6 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 
 	const char *fontName, *fontNamePost = NULL;
 
-#ifdef ANDROID
-	const char *lang = cl_language.GetString();
-
-	if( strcmp( winFontName, "Courier New") == 0 )
-	{
-		fontName = "LiberationMono-Regular.ttf";
-		snprintf( fontFile, sizeof fontFile, "%s/files/%s", getenv("APP_DATA_PATH"), fontName);
-		return fontFile;
-	}
-
-	if( strcmp(lang, "japanese") == 0 ||
-		strcmp(lang, "koreana") == 0 ||
-		strcmp(lang, "korean") == 0 ||
-		strcmp(lang, "tchinese") == 0 ||
-		strcmp(lang, "schinese") == 0 )
-	{
-		fontName = "DroidSansFallback.ttf"; // for chinese/japanese/korean
-		snprintf( fontFile, sizeof fontFile, "%s/files/%s", getenv("APP_DATA_PATH"), fontName);
-		return fontFile;
-	}
-	else if( strcmp(lang, "thai") == 0 )
-	{
-		fontName = "Itim-Regular.otf";
-		snprintf( fontFile, sizeof fontFile, "%s/files/%s", getenv("APP_DATA_PATH"), fontName);
-		return fontFile;
-	}
-
-	fontName = "dejavusans";
-
-	if( bBold )
-	{
-		if( italic )
-			fontNamePost = "boldoblique";
-		else
-			fontNamePost = "bold";
-	}
-	else if( italic )
-		fontNamePost = "oblique";
-
-	if( fontNamePost )
-		snprintf(fontFile, sizeof fontFile, "%s/files/%s-%s.ttf", getenv("APP_DATA_PATH"), fontName, fontNamePost);
-	else
-		snprintf(fontFile, sizeof fontFile, "%s/files/%s.ttf", getenv("APP_DATA_PATH"), fontName);
-
-
-	return fontFile;
-#else
 	bool bRegularPostfix = false;
 	fontName = "dejavusans";
 
@@ -491,7 +444,6 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 		snprintf(fontFile, sizeof fontFile, "platform/resource/linux_fonts/%s.ttf", fontName );
 
 	return fontFile;
-#endif
 }
 #endif
 

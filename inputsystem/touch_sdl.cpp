@@ -1,6 +1,6 @@
 //========= Copyright Valve Corporation, All rights reserved. ============//
 //
-// Purpose: Linux/Android touch implementation for inputsystem
+// Purpose: Linux touch implementation for inputsystem
 //
 //===========================================================================//
 

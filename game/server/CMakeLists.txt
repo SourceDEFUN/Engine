@@ -473,6 +473,4 @@ endif()
 # the GAME_NAME variable should be set by now
 set(GAME_BIN_DIR ${GAME_NAME}/bin)
 
-if(NOT (ANDROID EQUAL 1))
-    install(TARGETS server DESTINATION ${GAME_BIN_DIR})
-endif()
+install(TARGETS server DESTINATION ${GAME_BIN_DIR})

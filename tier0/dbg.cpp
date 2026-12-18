@@ -33,10 +33,6 @@
 #include "tier0/icommandline.h"
 #include <math.h>
 
-#ifdef ANDROID
-#include <android/log.h>
-#endif
-
 #include "tier0/etwprof.h"
 
 #ifndef STEAM
@@ -430,9 +426,6 @@ static SpewRetval_t _SpewMessage( SpewType_t spewType, const char *pGroupName, i
 		nLevel
 	};
 
-#ifdef ANDROID
-	__android_log_print( ANDROID_LOG_INFO, "SRCENG", "%s", pTempBuffer );
-#endif
 	g_DbgLogger.Write( pTempBuffer );
 
 	g_pSpewInfo = &spewInfo;

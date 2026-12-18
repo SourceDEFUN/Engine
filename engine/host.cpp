@@ -3381,7 +3381,7 @@ void Host_PostInit()
 		EngineVGui()->PostInit();
 	}
 
-#if defined( LINUX ) && !defined ANDROID
+#ifdef LINUX
 	const char en_US[] = "en_US.UTF-8";
 	const char *CurrentLocale = setlocale( LC_ALL, NULL );
 	if ( !CurrentLocale )
@@ -4309,9 +4309,7 @@ void Host_FreeToLowMark( bool server )
 //-----------------------------------------------------------------------------
 void Host_Shutdown(void)
 {
-#ifndef ANDROID
 	extern void ShutdownMixerControls();
-#endif
 
 	if ( host_checkheap )
 	{
@@ -4419,9 +4417,7 @@ void Host_Shutdown(void)
 
 #ifndef SWDS
 	TRACESHUTDOWN( Key_Shutdown() );
-#if !defined ANDROID
 	TRACESHUTDOWN( ShutdownMixerControls() );
-#endif
 #endif
 
 	TRACESHUTDOWN( Filter_Shutdown() );

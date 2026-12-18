@@ -228,10 +228,6 @@ else()
     target_sources(engine PRIVATE audio/snd_posix.cpp)
 endif()
 
-if(ANDROID EQUAL 1)
-    target_link_libraries(engine PRIVATE ssl crypto)
-endif()
-
 if(BUILD_DEDICATED)
     target_sources(engine PRIVATE cl_null.cpp sys_stubwind.cpp)
     target_compile_definitions(engine PRIVATE SWDS=1 NO_STEAM=1)

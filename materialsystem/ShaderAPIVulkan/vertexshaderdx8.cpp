@@ -919,8 +919,7 @@ void CShaderManager::Shutdown()
 	}
 #endif
 
-#if defined (DX_TO_GL_ABSTRACTION) && !defined (ANDROID)
-
+#ifdef DX_TO_GL_ABSTRACTION
 	if (mat_autosave_glshaders.GetInt())
 	{
 		SaveShaderCache("glshaders.cfg");
@@ -3583,9 +3582,6 @@ CON_COMMAND( mat_shadercount, "display count of all shaders and reset that count
 void	CShaderManager::DoStartupShaderPreloading()
 {
 	return; // valb - HACK: for some reason on my machine, we crash in LoadShaderCache with a null pixel shader, so we'll just skip this step
-#ifdef ANDROID // Too slow
-	return;
-#endif
 
 	if (mat_autoload_glshaders.GetInt())
 	{

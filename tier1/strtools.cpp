@@ -74,9 +74,7 @@
 #include "tier1/fmtstr.h"
 #include "tier0/memdbgon.h"
 
-#ifdef ANDROID
-#include "common/android/iconv.h"
-#elif POSIX
+#if POSIX
 #include <iconv.h>
 #endif
 

@@ -39,7 +39,7 @@
 #define GLMPRINTF(args)
 #endif
 
-#if defined( OSX ) || defined( ANDROID )
+#if defined( OSX )
 ConVar rawinput_set_one_time( "rawinput_set_one_time", "0", FCVAR_ARCHIVE|FCVAR_HIDDEN, "");
 #endif
 
@@ -66,7 +66,7 @@ extern COpenGLEntryPoints *gGL;
 
 const int kBogusSwapInterval = INT_MAX;
 
-#if defined ANDROID || defined TOGLES
+#if defined TOGLES
 static void *l_gl4es = NULL;
 static void *l_egl = NULL;
 static void *l_gles = NULL;
@@ -207,7 +207,7 @@ SDL_FunctionPointer VoidFnPtrLookup_GlMgr(const char *fn, bool &okay, const bool
 	// The SDL path would work on all these platforms, if we were using SDL there, too...
 
 
-#if defined ANDROID || defined TOGLES
+#if defined TOGLES
 	// SDL does the right thing, so we never need to use tier0 in this case.
 	if( _glGetProcAddress )
 	{
@@ -634,33 +634,6 @@ InitReturnVal_t CSDLMgr::Init()
 			&& strstr(_eglQueryString(display, EGL_EXTENSIONS) ,"EGL_KHR_gl_colorspace") )
 				SET_GL_ATTR(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 1)
 	}
-#elif ANDROID
-	bool m_bOGL = false;
-
-	l_egl = dlopen("libEGL.so", RTLD_LAZY);
-
-	if( l_egl )
-	{
-		_eglBindAPI = (t_eglBindAPI)dlsym(l_egl, "eglBindAPI");
-
-		if( _eglBindAPI && _eglBindAPI(EGL_OPENGL_API) )
-		{
-			Msg("OpenGL support found!\n");
-			m_bOGL = true;
-		}
-	}
-
-
-	if( m_bOGL )
-	{
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_egl, "eglGetProcAddress");
-		SET_GL_ATTR(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-	}
-	else
-	{
-		l_gl4es = dlopen("libgl4es.so", RTLD_LAZY);
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_gl4es, "gl4es_glGetProcAddress");
-	}
 #endif
 	SET_GL_ATTR(SDL_GL_RED_SIZE, 8);
 	SET_GL_ATTR(SDL_GL_GREEN_SIZE, 8);
@@ -863,16 +836,6 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, int width, int height 
 		Error( "Failed to create GL context: %s", SDL_GetError() );
 
 	SDL_GL_MakeCurrent(m_Window, m_GLContext);
-
-#if defined ANDROID && !defined TOGLES
-	if( l_gl4es )
-	{
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_gl4es, "gl4es_GetProcAddress" );
-		void (*initialize_gl4es)( );
-		initialize_gl4es = (void(*)())dlsym(l_gl4es, "initialize_gl4es" );
-		initialize_gl4es();
-	}
-#endif
 
 	// !!! FIXME: note for later...we never delete this context anywhere, I think.
 	// !!! FIXME:  when we do get around to that, don't forget to delete/NULL gGL!
@@ -1154,8 +1117,8 @@ void CSDLMgr::OnFrameRendered()
 
 		ConVarRef rawinput( "m_rawinput" );
 
-#if defined( OSX ) || defined( ANDROID )
-		// We default raw input to on on Mac/Android and set it one time for all users since
+#if defined( OSX )
+		// We default raw input to on on Mac and set it one time for all users since
 		// it didn't used to be the default.
 		if ( !rawinput_set_one_time.GetBool() )
 		{
@@ -1443,20 +1406,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 	SDL_GL_SwapWindow( m_Window );
 
 	m_flPrevGLSwapWindowTime = tm.GetDurationInProgress().GetMillisecondsF();
-
-#ifdef ANDROID
-	// ADRENO GPU MOMENT, SKIP 5 FRAMES
-	if( m_bResetVsync )
-	{
-		if( m_nFramesToSkip <= 0 )
-		{
-			SDL_GL_SetSwapInterval(swapInterval);
-			m_bResetVsync = false;
-		}
-		else
-			m_nFramesToSkip--;
-	}
-#endif
 
 	CheckGLError( __LINE__ );
 }

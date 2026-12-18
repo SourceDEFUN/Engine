@@ -9,10 +9,6 @@ add_library(datacache SHARED
         ../public/tier0/memoverride.cpp
 )
 
-if(ANDROID EQUAL 1)
-    target_link_libraries(datacache PRIVATE ANDROID_SUPPORT)
-endif()
-
 add_dependencies(datacache tier0 tier1 tier2 tier3)
 target_link_libraries(datacache PRIVATE tier0 tier1 tier2 tier3)
 

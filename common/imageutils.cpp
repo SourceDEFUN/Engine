@@ -63,9 +63,7 @@ extern void longjmp( jmp_buf, int ) __attribute__((noreturn));
 
 // use the JPEGLIB_USE_STDIO define so that we can read in jpeg's from outside the game directory tree.
 #define JPEGLIB_USE_STDIO
-#if ANDROID
-#include "android/jpeglib/jpeglib.h"
-#elif defined WIN32
+#ifdef WIN32
 #include "jpeglib/jpeglib.h"
 #else
 #include <jpeglib.h>
@@ -76,7 +74,7 @@ extern void longjmp( jmp_buf, int ) __attribute__((noreturn));
 
 #if HAVE_PNG
 
-#if ANDROID || WIN32
+#if WIN32
 #include "libpng/png.h"
 #else
 #include <png.h>

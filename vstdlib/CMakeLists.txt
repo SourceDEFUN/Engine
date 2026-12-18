@@ -20,8 +20,6 @@ if(WIN32)
     if(ARCHITECTURE STREQUAL 64bits)
         target_sources(vstdlib PRIVATE coroutine_win64.masm getstackptr64.masm) # TODO: rewrite in proper assembler syntax
     endif()
-elseif(ANDROID EQUAL 1)
-    target_link_libraries(vstdlib PRIVATE ANDROID_SUPPORT) # what?
 elseif(APPLE)
     target_compile_options(-framework CoreServices)
 endif()

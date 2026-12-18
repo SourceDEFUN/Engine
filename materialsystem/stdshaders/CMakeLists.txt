@@ -119,8 +119,4 @@ target_include_directories(stdshader_dx9 PRIVATE ./ ../../public ../../public/ti
 add_dependencies(stdshader_dx9 tier0 shaderlib tier1 mathlib)
 target_link_libraries(stdshader_dx9 PRIVATE tier0 shaderlib tier1 mathlib)
 
-if(ANDROID EQUAL 1)
-    target_link_libraries(stdshader_dx9 PRIVATE tier0 shaderlib tier1 mathlib)
-endif()
-
 install(TARGETS stdshader_dx9 DESTINATION bin)
