@@ -41,7 +41,7 @@
 #include "ilaunchabledll.h"
 #include <tier1/diff.h>
 #include "utlnodehash.h"
-#include <lzma.h>
+#include "lzma/lzma.h"
 #include "mathlib/mathlib.h"
 #include "tier1/checksum_crc.h"
 #include "tier0/tslist.h"
