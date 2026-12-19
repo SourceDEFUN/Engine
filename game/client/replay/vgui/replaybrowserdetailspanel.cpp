@@ -35,8 +35,6 @@
 #include "replay/ireplayperformancemanager.h"
 #include "replay/performance.h"
 #include "vgui/ISystem.h"
-#include "youtubeapi.h"
-#include "replay/replayyoutubeapi.h"
 #include "ienginevgui.h"
 #include <filesystem.h>
 
@@ -483,30 +481,6 @@ void CBasicLifeInfoPanel::PerformLayout()
 	m_pLifeLabels->SetBounds( 0, nLifeLabelsY, GetWide(), m_pLifeLabels->GetHeight() );
 
 	SetTall( nLifeLabelsY + m_pLifeLabels->GetTall() + GetMarginSize() * 2 );
-}
-
-//-----------------------------------------------------------------------------
-
-CYouTubeInfoPanel::CYouTubeInfoPanel( Panel *pParent )
-								 :	CBaseDetailsPanel( pParent, "YouTubeInfo", NULL ),
-								 m_pLabels( NULL )
-{
-	m_pLabels = new CKeyValueLabelPanel( GetInset(), "#Replay_YouTube", g_pVGuiLocalize->Find( "YouTube_NoStats" ) );
-}
-
-void CYouTubeInfoPanel::PerformLayout()
-{
-	BaseClass::PerformLayout();
-
-	m_pLabels->SetBounds( 0, 0, GetWide(), m_pLabels->GetValueHeight() );
-
-	SetTall( m_pLabels->GetTall() + GetMarginSize() * 2 );
-}
-
-void CYouTubeInfoPanel::SetInfo( const wchar_t *pInfo )
-{
-	m_pLabels->SetValue( pInfo );
-	InvalidateLayout();
 }
 
 //-----------------------------------------------------------------------------
@@ -1222,164 +1196,6 @@ void CCutsPanel::OnPerformanceDeleted( int iPerformance )
 	InvalidateLayout( true, false );
 }
 
-//-----------------------------------------------------------------------------
-
-static void ConfirmUploadMovie( bool bConfirmed, void *pContext )
-{
-	if ( bConfirmed )
-	{
-		CReplayDetailsPanel *pPanel = (CReplayDetailsPanel*)pContext;
-		IQueryableReplayItem *pReplayItem = pPanel->m_pItemManager->GetItem( pPanel->m_hReplayItem );
-		if ( pReplayItem && pReplayItem->IsItemAMovie() )
-		{
-			IReplayMovie *pMovie = static_cast< IReplayMovie * >( pReplayItem );
-			if ( YouTube_GetLoginStatus() != kYouTubeLogin_LoggedIn )
-			{
-				YouTube_ShowLoginDialog( pMovie, pPanel );
-			}
-			else
-			{	
-				YouTube_ShowUploadDialog( pMovie, pPanel );
-			}
-		}
-	}
-}
-
-class CYouTubeGetStatsHandler : public CYouTubeResponseHandler
-{
-public:
-	CYouTubeGetStatsHandler( CReplayDetailsPanel *pPanel )
-		: m_pPanel( pPanel )
-		, m_handle( NULL )
-		{
-		}
-
-	virtual ~CYouTubeGetStatsHandler()
-	{
-		if ( m_handle != NULL )
-		{
-			YouTube_CancelGetVideoInfo( m_handle );
-		}
-	}
-
-	static bool GetEmptyElementTagContents( const char *pXML, const char *pTag, CUtlString &strTagContents )
-	{
-		CFmtStr1024 kLinkTagStart( "<%s ", pTag );
-		const char *kLinkTagEnd = "/>";
-		const char *pStart = strstr( pXML, kLinkTagStart.Access() );
-		if ( pStart != NULL )
-		{
-			pStart += kLinkTagStart.Length();
-			const char *pEnd = strstr( pStart, kLinkTagEnd );
-			if ( pEnd != NULL )
-			{
-				strTagContents.SetDirect( pStart, pEnd - pStart );
-				return true;
-			}
-		}
-		return false;
-	}
-
-	static bool GetEmptyTagValue( const char *pTagContents, const char *pKeyName, CUtlString &value )
-	{
-		CFmtStr1024 kStart( "%s='", pKeyName );
-		const char *kEnd = "'";
-		const char *pStart = strstr( pTagContents, kStart.Access() );
-		if ( pStart != NULL )
-		{
-			pStart += kStart.Length();
-			const char *pEnd = strstr( pStart, kEnd );
-			if ( pEnd != NULL )
-			{
-				value.SetDirect( pStart, pEnd - pStart );
-				return true;
-			}
-		}
-		return false;
-	}
-
-	virtual void HandleResponse( long responseCode, const char *pResponse )
-	{
-		// @note tom bui: wish I had an XML parser
-
-		if ( strstr( pResponse, "<internalReason>Private video</internalReason>" ) != NULL )
-		{
-			m_pPanel->m_pYouTubeInfoPanel->SetInfo( g_pVGuiLocalize->Find( "#YouTube_PrivateVideo" ) );
-			m_pPanel->SetYouTubeStatus( CReplayDetailsPanel::kYouTubeStatus_Private );
-			return;
-		}
-
-		int iNumFavorited = 0;
-		int iNumViews = 0;
-		int iNumLikes = 0;
-
-		wchar_t wszFavorited[256] = L"0";
-		wchar_t wszViews[256] = L"0";
-
-		CUtlString strTagStatistics;
-		if ( GetEmptyElementTagContents( pResponse, "yt:statistics", strTagStatistics ) )
-		{
-			CUtlString favoriteCount;
-			CUtlString viewCount;
-			GetEmptyTagValue( strTagStatistics, "favoriteCount", favoriteCount );
-			GetEmptyTagValue( strTagStatistics, "viewCount", viewCount );
-
-			iNumFavorited = Q_atoi( favoriteCount.Get() );
-			iNumViews = Q_atoi( viewCount.Get() );
-			
-			g_pVGuiLocalize->ConvertANSIToUnicode( favoriteCount.Get(), wszFavorited, sizeof( wszFavorited ) );
-			g_pVGuiLocalize->ConvertANSIToUnicode( viewCount.Get(), wszViews, sizeof( wszViews ) );
-		}
-
-		wchar_t wszLikes[256] = L"0";
-		CUtlString strTagRating;
-		if ( GetEmptyElementTagContents( pResponse, "yt:rating", strTagRating ) )
-		{
-			CUtlString likes;
-			GetEmptyTagValue( strTagRating, "numLikes", likes );
-			iNumLikes = Q_atoi( likes.Get() );
-			g_pVGuiLocalize->ConvertANSIToUnicode( likes.Get(), wszLikes, sizeof( wszLikes ) );
-		}
-
-		//const char *kLinkStartTag = "<link rel='alternate' type='text/html' href='";
-		CUtlString strTagLink;
-		if ( GetEmptyElementTagContents( pResponse, "link rel='alternate'", strTagLink ) )
-		{
-			GetEmptyTagValue( strTagLink, "href", m_strVideoURL );
-		}
-
-		wchar_t wszStats[256] = L"";
-		g_pVGuiLocalize->ConstructString( wszStats,sizeof( wszStats ), g_pVGuiLocalize->Find( "#YouTube_Stats" ), 3, 
-			wszFavorited,
-			wszViews,
-			wszLikes );
-
-		if ( m_strVideoURL.IsEmpty() == false )
-		{
-			m_pPanel->m_pYouTubeInfoPanel->SetInfo( wszStats );
-			m_pPanel->SetYouTubeStatus( CReplayDetailsPanel::kYouTubeStatus_RetrievedInfo );
-			m_pPanel->InvalidateLayout();
-
-			IGameEvent *event = gameeventmanager->CreateEvent( "replay_youtube_stats" );
-			if ( event )
-			{
-				event->SetInt( "views", iNumViews );
-				event->SetInt( "likes", iNumLikes );
-				event->SetInt( "favorited", iNumFavorited );
-				gameeventmanager->FireEventClientSide( event );
-			}
-		}
-		else
-		{
-			m_pPanel->m_pYouTubeInfoPanel->SetInfo( g_pVGuiLocalize->Find( "#YouTube_CouldNotRetrieveStats" ) );
-			m_pPanel->SetYouTubeStatus( CReplayDetailsPanel::kYouTubeStatus_CouldNotRetrieveInfo );
-		}
-	}
-
-	CReplayDetailsPanel *m_pPanel;
-	YouTubeInfoHandle_t m_handle;
-	CUtlString			m_strVideoURL;
-};
 
 CReplayDetailsPanel::CReplayDetailsPanel( Panel *pParent, QueryableReplayItemHandle_t hReplayItem,
 										  int iPerformance, IReplayItemManager *pItemManager )
@@ -1388,7 +1204,6 @@ CReplayDetailsPanel::CReplayDetailsPanel( Panel *pParent, QueryableReplayItemHan
 	m_pItemManager( pItemManager ),
 	m_pCutsPanel( NULL ),
 	m_iSelectedPerformance( iPerformance ),
-	m_pYouTubeResponseHandler( NULL ),
 	m_hExportMovieDialog( NULL )
 {
 	m_hReplay = pItemManager->GetItem( hReplayItem )->GetItemReplayHandle();
@@ -1414,15 +1229,7 @@ CReplayDetailsPanel::CReplayDetailsPanel( Panel *pParent, QueryableReplayItemHan
 	m_pStatsPanel = new CStatsPanel( m_pInfoPanel, m_hReplay );
 	m_pKillsPanel = new CKillsPanel( m_pInfoPanel, m_hReplay );
 
-	const bool bIsMoviePanel = pItemManager->AreItemsMovies();
-	if ( bIsMoviePanel )
-	{
-		m_pYouTubeInfoPanel = new CYouTubeInfoPanel( m_pInfoPanel );
-	}
-	else
-	{
-		m_pCutsPanel = new CCutsPanel( GetInset(), m_hReplay, m_iSelectedPerformance );
-	}	
+	m_pCutsPanel = new CCutsPanel( GetInset(), m_hReplay, m_iSelectedPerformance );
 
 	// Add info panels to a list
 
@@ -1436,13 +1243,6 @@ CReplayDetailsPanel::CReplayDetailsPanel( Panel *pParent, QueryableReplayItemHan
 	m_vecInfoPanels.AddToTail( m_pStatsPanel );
 	m_vecInfoPanels.AddToTail( m_pKillsPanel );
 
-	if ( bIsMoviePanel )
-	{
-		m_vecInfoPanels.AddToTail( m_pYouTubeInfoPanel );
-	}
-
-	m_pYouTubeResponseHandler = new CYouTubeGetStatsHandler( this );
-
 	RequestFocus();
 }
 
@@ -1451,7 +1251,6 @@ CReplayDetailsPanel::~CReplayDetailsPanel()
 	m_pDeleteButton->MarkForDeletion();
 	m_pRenderButton->MarkForDeletion();
 	m_pPlayButton->MarkForDeletion();
-	delete m_pYouTubeResponseHandler;
 }
 
 void CReplayDetailsPanel::ApplySchemeSettings( IScheme *pScheme )
@@ -1464,9 +1263,6 @@ void CReplayDetailsPanel::ApplySchemeSettings( IScheme *pScheme )
 	m_pDeleteButton = dynamic_cast< CExButton * >( FindChildByName( "DeleteButton" ) );
 	m_pRenderButton = dynamic_cast< CExButton * >( FindChildByName( "RenderButton" ) );
 	m_pPlayButton = dynamic_cast< CExButton * >( FindChildByName( "PlayButton" ) );
-	m_pYouTubeUpload = dynamic_cast< CExButton * >( FindChildByName( "YouTubeUploadButton" ) );
-	m_pYouTubeView = dynamic_cast< CExButton * >( FindChildByName( "ViewYouTubeButton" ) );
-	m_pYouTubeShareURL = dynamic_cast< CExButton * >( FindChildByName( "ShareYouTubeURLButton" ) );
 	m_pShowRenderInfoButton = dynamic_cast< CExImageButton * >( FindChildByName( "ShowRenderInfoButton") );
 
 	if ( m_pDeleteButton )
@@ -1475,9 +1271,6 @@ void CReplayDetailsPanel::ApplySchemeSettings( IScheme *pScheme )
 	}
 
 	m_pExportMovie->SetParent( GetInset() );
-	m_pYouTubeUpload->SetParent( GetInset() );
-	m_pYouTubeView->SetParent( GetInset() );
-	m_pYouTubeShareURL->SetParent( GetInset() );
 	m_pShowRenderInfoButton->SetParent( GetInset() );
 
 	m_pDeleteButton->SetParent( GetParent()->GetParent()->GetParent() );
@@ -1596,12 +1389,6 @@ void CReplayDetailsPanel::PerformLayout()
 
 		int nButtonY = nInfoPanelsStartY + m_pPlaybackPanel->GetTall() + YRES( 5 );
 		int nButtonX = 0;
-		m_pYouTubeUpload->SetPos( nButtonX, nButtonY );
-		m_pYouTubeView->SetPos( nButtonX, nButtonY );
-		nButtonX += m_pYouTubeUpload->GetWide() + XRES( 5 );
-		
-		m_pYouTubeShareURL->SetPos( nButtonX, nButtonY );
-		nButtonX += m_pYouTubeShareURL->GetWide() + XRES( 5 );
 
 		m_pExportMovie->SetPos( nButtonX, nButtonY );
 
@@ -1615,31 +1402,9 @@ void CReplayDetailsPanel::PerformLayout()
 			aScreenshotPos[0] + m_pPlaybackPanel->GetWide() - m_pShowRenderInfoButton->GetWide() - XRES( 8 ),
 			aScreenshotPos[1] + m_pPlaybackPanel->GetTall() - m_pShowRenderInfoButton->GetTall() - YRES( 8 )
 		);
-
-		// retrieve stats
-		if ( m_pYouTubeResponseHandler->m_handle == NULL )
-		{
-			IQueryableReplayItem *pReplayItem = m_pItemManager->GetItem( m_hReplayItem );
-			if ( pReplayItem && pReplayItem->IsItemAMovie() )
-			{
-				IReplayMovie *pMovie = static_cast< IReplayMovie * >( pReplayItem );
-				if ( pMovie->IsUploaded() )
-				{
-					m_pYouTubeResponseHandler->m_handle = YouTube_GetVideoInfo( pMovie->GetUploadURL(), *m_pYouTubeResponseHandler );
-					SetYouTubeStatus( kYouTubeStatus_RetrievingInfo );
-				}
-				else
-				{
-					SetYouTubeStatus( kYouTubeStatus_NotUploaded );
-				}
-			}
-		}
 	}
 	else
 	{
-		m_pYouTubeUpload->SetVisible( false );
-		m_pYouTubeView->SetVisible( false );
-		m_pYouTubeShareURL->SetVisible( false );
 		m_pShowRenderInfoButton->SetVisible( false );
 
 		// Without this, the name label won't show when we automatically select the recently watched/saved
@@ -1763,61 +1528,14 @@ void CReplayDetailsPanel::OnCommand( const char *pCommand )
 		}
 		else if ( pMovie->GetRenderSettings().m_bRaw )
 		{
-			ShowMessageBox( "#Replay_CantExport", "#YouTube_Upload_MovieIsRaw", "#GameUI_OK" );
+			// Secton: gah, there's no localization string, i've removed it.
+			ShowMessageBox( "#Replay_CantExport", "Movie is raw!", "#GameUI_OK" );
 		}
 		else
 		{
 			ShowExportDialog();
 		}
 	}
-
-	else if ( FStrEq( pCommand, "youtubeupload" ) )
-	{
-		IQueryableReplayItem *pReplayItem = m_pItemManager->GetItem( m_hReplayItem );
-		if ( pReplayItem && pReplayItem->IsItemAMovie() )
-		{
-			IReplayMovie *pMovie = static_cast< IReplayMovie * >( pReplayItem );
-			if ( !pMovie )
-				return;
-
-			if ( pMovie->GetRenderSettings().m_bRaw )
-			{
-				ShowMessageBox( "#Replay_CantUpload", "#YouTube_Upload_MovieIsRaw", "#GameUI_OK" );
-				return;
-			}
-
-			// Movie already exists?
-			CFmtStr srcMovieFullFilename( "%s%s", g_pReplayMovieManager->GetRenderDir(), pMovie->GetMovieFilename() );
-			if ( !g_pFullFileSystem->FileExists( srcMovieFullFilename.Access() ) )
-			{
-				ShowMessageBox( "#YouTube_Upload_Title", "#YouTube_Upload_MissingFile", "#GameUI_OK" );
-				return;
-			}
-			else if ( pMovie->IsUploaded() )
-			{
-				CTFGenericConfirmDialog *pDialog = ShowConfirmDialog( "#YouTube_Upload_Title", "#YouTube_FileAlreadyUploaded", "#GameUI_OK", "#GameuI_CancelBold", &ConfirmUploadMovie, this );
-				pDialog->SetContext( this );
-			}
-			else
-			{
-				ConfirmUploadMovie( true, this );
-			}
-		}
-	}
-
-	else if ( FStrEq( pCommand, "viewyoutube" ) )
-	{
-		if ( steamapicontext && steamapicontext->SteamFriends() && m_pYouTubeResponseHandler->m_strVideoURL.IsEmpty() == false )
-		{
-			steamapicontext->SteamFriends()->ActivateGameOverlayToWebPage( m_pYouTubeResponseHandler->m_strVideoURL.Get() );
-		}
-	}
-
-	else if ( FStrEq( pCommand, "shareyoutubeurl" ) )
-	{
-		system()->SetClipboardText( m_pYouTubeResponseHandler->m_strVideoURL.Get(), m_pYouTubeResponseHandler->m_strVideoURL.Length() );
-		ShowMessageBox( "#Replay_CopyURL_Title", "#Replay_CopyURL_Text", "#GameUI_OK" );
-	}	
 
 	else if ( FStrEq( pCommand, "showrenderinfo" ) )
 	{
@@ -1918,15 +1636,6 @@ void CReplayDetailsPanel::ShowRenderDialog()
 void CReplayDetailsPanel::FreeMovieFileLock()
 {
 	m_pPlaybackPanel->FreeMovieMaterial();
-}
-
-void CReplayDetailsPanel::SetYouTubeStatus( eYouTubeStatus status )
-{
-	m_pYouTubeUpload->SetVisible( status == kYouTubeStatus_CouldNotRetrieveInfo || status == kYouTubeStatus_NotUploaded );
-	m_pYouTubeUpload->SetEnabled( status == kYouTubeStatus_CouldNotRetrieveInfo || status == kYouTubeStatus_NotUploaded );
-	m_pYouTubeView->SetVisible( !m_pYouTubeUpload->IsVisible() );
-	m_pYouTubeView->SetEnabled( status == kYouTubeStatus_RetrievedInfo );
-	m_pYouTubeShareURL->SetEnabled( status == kYouTubeStatus_RetrievedInfo );
 }
 
 void CReplayDetailsPanel::OnMousePressed( MouseCode code )

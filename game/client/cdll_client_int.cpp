@@ -1253,7 +1253,8 @@ void CHLClient::HudUpdate( bool bActive )
 	float frametime = gpGlobals->frametime;
 
 #if defined( TF_CLIENT_DLL )
-	CRTime::UpdateRealTime();
+	// GCREIMPLEMENT
+	// CRTime::UpdateRealTime();
 #endif
 
 	GetClientVoiceMgr()->Frame( frametime );

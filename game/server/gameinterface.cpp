@@ -1119,7 +1119,8 @@ void CServerGameDLL::GameServerSteamAPIActivated( void )
 #endif
 
 #ifdef TF_DLL
-	GCClientSystem()->GameServerActivate();
+	// GCREIMPLEMENT
+	// GCClientSystem()->GameServerActivate();
 	InventoryManager()->GameServerSteamAPIActivated();
 	TFMapsWorkshop()->GameServerSteamAPIActivated();
 #endif
@@ -1137,7 +1138,8 @@ void CServerGameDLL::GameServerSteamAPIShutdown( void )
 	}
 #endif
 #ifdef TF_DLL
-	GCClientSystem()->Shutdown();
+	// GCREIMPLEMENT
+	// GCClientSystem()->Shutdown();
 #endif
 }
 
@@ -1772,8 +1774,9 @@ bool CServerGameDLL::ShouldHideServer( void )
 		return true;
 
 	#if defined( TF_DLL )
-		if ( GTFGCClientSystem()->ShouldHideServer() )
-			return true;
+		// GCREIMPLEMENT
+		// if ( GTFGCClientSystem()->ShouldHideServer() )
+		// 	return true;
 	#endif
 	return false;
 }
@@ -1798,7 +1801,8 @@ void CServerGameDLL::InvalidateMdlCache()
 IServerGCLobby *CServerGameDLL::GetServerGCLobby()
 {
 #ifdef TF_DLL
-	return GTFGCClientSystem();
+	// GCREIMPLEMENT
+	// return GTFGCClientSystem();
 #else	
 	return NULL;
 #endif
@@ -1817,7 +1821,8 @@ void CServerGameDLL::SetServerHibernation( bool bHibernating )
 #endif
 
 #ifdef TF_DLL
-	GTFGCClientSystem()->SetHibernation( bHibernating );
+	// GCREIMPLEMENT
+	// GTFGCClientSystem()->SetHibernation( bHibernating );
 #endif
 }
 
@@ -1843,20 +1848,21 @@ const char *CServerGameDLL::GetServerBrowserGameData()
 #ifdef TF_DLL
 	sResult.Format( "tf_mm_trusted:%d,tf_mm_servermode:%d", tf_mm_trusted.GetInt(), tf_mm_servermode.GetInt() );
 
-	CMatchInfo *pMatch = GTFGCClientSystem()->GetMatch();
-	if ( !pMatch )
-	{
-		sResult.Append( ",lobby:0" );
-	}
-	else
-	{
-		sResult.Append( CFmtStr( ",lobby:%016llx", pMatch->m_nLobbyID ) );
-	}
-	if ( TFGameRules() && TFGameRules()->IsMannVsMachineMode() )
-	{
-		bool bMannup = pMatch && pMatch->m_eMatchGroup == k_nMatchGroup_MvM_MannUp;
-		sResult.Append( CFmtStr( ",mannup:%d", (int)bMannup ) );
-	}
+	// GCREIMPLEMENT
+	// CMatchInfo *pMatch = GTFGCClientSystem()->GetMatch();
+	// if ( !pMatch )
+	// {
+	// 	sResult.Append( ",lobby:0" );
+	// }
+	// else
+	// {
+	// 	sResult.Append( CFmtStr( ",lobby:%016llx", pMatch->m_nLobbyID ) );
+	// }
+	// if ( TFGameRules() && TFGameRules()->IsMannVsMachineMode() )
+	// {
+	// 	bool bMannup = pMatch && pMatch->m_eMatchGroup == k_nMatchGroup_MvM_MannUp;
+	// 	sResult.Append( CFmtStr( ",mannup:%d", (int)bMannup ) );
+	// }
 #endif
 
 	static char rchResult[2048];
@@ -2581,7 +2587,8 @@ void CServerGameClients::ClientActive( edict_t *pEdict, bool bLoadGame )
 			CSteamID steamID;
 			if ( pPlayer->GetSteamID( &steamID ) )
 			{
-				GTFGCClientSystem()->ClientActive( steamID );
+				// GCREIMPLEMENT
+				// GTFGCClientSystem()->ClientActive( steamID );
 			}
 			else
 			{
@@ -2658,7 +2665,8 @@ void CServerGameClients::ClientDisconnect( edict_t *pEdict )
 				CSteamID steamID;
 				if ( player->GetSteamID( &steamID ) )
 				{
-					GTFGCClientSystem()->ClientDisconnected( steamID );
+					// GCREIMPLEMENT
+					// GTFGCClientSystem()->ClientDisconnected( steamID );
 				}
 				else
 				{

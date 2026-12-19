@@ -483,11 +483,7 @@ void CVoteSetupDialog::OnCommand(const char *command)
 							CTFPlayer* pSubject = ToTFPlayer( pPlayer );
 							if ( pSubject && pSubject->GetSteamID( &steamID ) && steamID.GetAccountID() != 0 )
 							{
-								GCSDK::CProtoBufMsg<CMsgTFVoteKickBanPlayer> msg( k_EMsgGCVoteKickBanPlayer );
-								uint32 reason = GetKickBanPlayerReason( pReasonString );
-								msg.Body().set_account_id_subject( steamID.GetAccountID() );
-								msg.Body().set_kick_reason( reason );
-								GCClientSystem()->BSendMessage( msg );
+								// Secton: sorry, you'll have to implement a new open-source system for that
 							}
 #endif
 						}

@@ -2346,19 +2346,19 @@ void CParticleMgr::StatsSpewResults()
 		}
 	}
 
-	CRTime CurrentTime;
-	CurrentTime.SetToCurrentTime();
+	// CRTime CurrentTime;
+	// CurrentTime.SetToCurrentTime();
 
 	// Also dump to CSV.
 	FileHandle_t fh = g_pFullFileSystem->Open( "particle_stats.csv", "at" );	// at = append + text mode
 	g_pFullFileSystem->FPrintf( fh, "\nNumframes,%d,Max particles,%d\n", Profiling_nFrames, Profiling_nMaxParticles );
-	g_pFullFileSystem->FPrintf( fh, "Date,%d,%d,%d,Time,%d,%d,%d\n",
-		CurrentTime.GetYear(),
-		CurrentTime.GetMonth()+1,		// GetMonth() returns 0...11
-		CurrentTime.GetDayOfMonth(),	// GetDay() returns 1...31
-		CurrentTime.GetHour(),
-		CurrentTime.GetMinute(),
-		CurrentTime.GetSecond() );
+	// g_pFullFileSystem->FPrintf( fh, "Date,%d,%d,%d,Time,%d,%d,%d\n",
+	// 	CurrentTime.GetYear(),
+	// 	CurrentTime.GetMonth()+1,		// GetMonth() returns 0...11
+	// 	CurrentTime.GetDayOfMonth(),	// GetDay() returns 1...31
+	// 	CurrentTime.GetHour(),
+	// 	CurrentTime.GetMinute(),
+	// 	CurrentTime.GetSecond() );
 	g_pFullFileSystem->FPrintf( fh, "Name, Systems, Particles active, Particles drawn, Av Children, Max systems, Max particles active, Max particles drawn, Max children, Max draw distance\n" );
 	for ( int i = 0; i < nCount; ++i )
 	{

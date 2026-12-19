@@ -3468,7 +3468,8 @@ void CTeamplayRoundBasedRules::GetAllPlayersLobbyInfo( CUtlVector<LobbyPlayerInf
 	vecPlayers.RemoveAll();
 
 	// Locate the lobby
-	CTFLobby *pLobby = GTFGCClientSystem()->GetLobby();
+	// GCREIMPLEMENT
+	// CTFLobby *pLobby = GTFGCClientSystem()->GetLobby();
 	if ( pLobby )
 	{
 		for ( int i = 0 ; i < pLobby->GetNumMembers() ; ++i )

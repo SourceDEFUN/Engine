@@ -1226,9 +1226,6 @@ bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, 
 	//  and the RCX:RBX value is copied to the memory location.
 	//  Otherwise, the ZF flag is cleared, and the memory value is copied to RDX:RAX.
 
-	// _InterlockedCompareExchange128: http://msdn.microsoft.com/en-us/library/bb514094.aspx
-	if ( _InterlockedCompareExchange128( ( volatile int64 * )pDest, value.m128i_i64[1], value.m128i_i64[0], comperandInOut ) )
-		return true;
 	return false;
 }
 #endif

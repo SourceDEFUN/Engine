@@ -1121,10 +1121,11 @@ void UTIL_CalculateHolidays()
 {
 	s_HolidaysActive.ClearAll();
 
-	CRTime::UpdateRealTime();
+	// GCREIMPLEMENT
+	// CRTime::UpdateRealTime();
 	for ( int iHoliday = 0; iHoliday < kHolidayCount; iHoliday++ )
 	{
-		if ( EconHolidays_IsHolidayActive( iHoliday, CRTime::RTime32TimeCur() ) )
+		// if ( EconHolidays_IsHolidayActive( iHoliday, CRTime::RTime32TimeCur() ) )
 		{
 			s_HolidaysActive.Set( iHoliday );
 		}

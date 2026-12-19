@@ -56,8 +56,6 @@ public:
 	virtual void			SetLength( float flLength );
 	virtual bool			IsUploaded() const;
 	virtual void			SetUploaded( bool bUploaded );
-	virtual void			SetUploadURL( const char *pURL );
-	virtual const char		*GetUploadURL() const;
 
 	//
 	// IQueryableReplayItem

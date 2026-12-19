@@ -99,7 +99,6 @@ $Project "tier0"
 		$File	"dynfunction.cpp"
 		$File	"etwprof.cpp"			[$WINDOWS]
 		$File	"fasttimer.cpp"
-		$File "InterlockedCompareExchange128.masm" [$WIN64]
 		{
 			$Configuration
 			{   

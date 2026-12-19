@@ -183,24 +183,6 @@ private:
 	CKeyValueLabelPanel		*m_pRenderTimeLabels;
 };
 
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-class CYouTubeInfoPanel : public CBaseDetailsPanel
-{
-	DECLARE_CLASS_SIMPLE( CYouTubeInfoPanel, CBaseDetailsPanel );
-public:
-	CYouTubeInfoPanel( Panel *pParent );
-
-	virtual void PerformLayout();
-
-	void SetInfo( const wchar_t *pInfo );
-
-private:
-	CKeyValueLabelPanel		*m_pLabels;
-};
-
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -379,7 +361,6 @@ private:
 //-----------------------------------------------------------------------------
 class IReplayItemManager;
 class CConfirmDialog;
-class CYouTubeGetStatsHandler;
 
 class CReplayDetailsPanel : public EditablePanel
 {
@@ -406,17 +387,6 @@ public:
 
 	static void	OnPlayerWarningDlgConfirm( bool bConfirmed, void *pContext );	
 
-	enum eYouTubeStatus
-	{
-		kYouTubeStatus_Private,
-		kYouTubeStatus_RetrievingInfo,
-		kYouTubeStatus_RetrievedInfo,
-		kYouTubeStatus_CouldNotRetrieveInfo,
-		kYouTubeStatus_NotUploaded		
-	};
-
-	void SetYouTubeStatus( eYouTubeStatus status );
-
 	EditablePanel		*m_pInsetPanel;				// Parent to most child panels listed here - narrower than screen width
 	EditablePanel		*m_pInfoPanel;				// Container for info panels
 	ScrollableEditablePanel *m_pScrollPanel;
@@ -427,7 +397,6 @@ public:
 	CDominationsPanel	*m_pDominationsPanel;		// Dominations
 	CBasicLifeInfoPanel *m_pBasicInfoPanel;			// Killed by, map, life
 	CKillsPanel			*m_pKillsPanel;				// # kills, kill class icons
-	CYouTubeInfoPanel	*m_pYouTubeInfoPanel;			// YouTube Info
 	CCutsPanel			*m_pCutsPanel;				// Buttons for performances
 	CUtlVector< CBaseDetailsPanel* >	m_vecInfoPanels;	// List of panels on the right
 	CTitleEditPanel		*m_pTitleEditPanel;
@@ -436,15 +405,11 @@ public:
 	CExButton			*m_pRenderButton;
 	CExButton			*m_pPlayButton;
 	CExButton			*m_pExportMovie;
-	CExButton			*m_pYouTubeUpload;
-	CExButton			*m_pYouTubeView;
-	CExButton			*m_pYouTubeShareURL;
 	CExImageButton		*m_pShowRenderInfoButton;
 	QueryableReplayItemHandle_t		m_hReplayItem;
 	ReplayHandle_t		m_hReplay;
 	IReplayItemManager	*m_pItemManager;
 	int					m_iSelectedPerformance;		// Which performance to play/render/delete
-	CYouTubeGetStatsHandler *m_pYouTubeResponseHandler;
 	vgui::FileOpenDialog *m_hExportMovieDialog;
 
 private:

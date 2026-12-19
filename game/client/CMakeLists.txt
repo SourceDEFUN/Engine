@@ -451,7 +451,6 @@ target_sources(client PRIVATE
         ../../public/vallocator.cpp
         ../../public/vgui_controls/vgui_controls.cpp
         ../../public/jigglebones.cpp
-        hud_lcd.cpp
         in_mouse.cpp
         mumble.cpp
         ../../public/renamed_recvtable_compat.cpp

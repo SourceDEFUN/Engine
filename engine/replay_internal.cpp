@@ -91,7 +91,6 @@ void ReplaySystem_Init( bool bDedicated )
 		if ( g_pVGuiLocalize )
 		{
 			g_pVGuiLocalize->AddFile( "resource/replay_%language%.txt", "GAME" );
-			g_pVGuiLocalize->AddFile( "resource/youtube_%language%.txt", "GAME" );
 		}
 	}
 #endif

@@ -35,7 +35,6 @@ bool CReplayMovie::Read( KeyValues *pIn )
 	m_bRendered = pIn->GetInt( "rendered" ) != 0;
 	V_wcsncpy( m_wszTitle, pIn->GetWString( "title" ), sizeof( m_wszTitle ) );
 	m_strFilename = pIn->GetString( "filename" );
-	m_strUploadURL = pIn->GetString( "upload_url" );
 	m_bUploaded = pIn->GetInt( "uploaded" ) != 0;
 	m_flRenderTime = pIn->GetFloat( "rendertime" );
 	m_flLength = pIn->GetFloat( "length" );
@@ -52,7 +51,6 @@ void CReplayMovie::Write( KeyValues* pOut )
 	pOut->SetInt( "rendered", (int)m_bRendered );
 	pOut->SetWString( "title", m_wszTitle );
 	pOut->SetString( "filename", m_strFilename.Get() );
-	pOut->SetString( "upload_url", m_strUploadURL.Get() );
 	pOut->SetInt( "uploaded", (int)m_bUploaded );
 	pOut->SetFloat( "rendertime", m_flRenderTime );
 	pOut->SetFloat( "length", m_flLength );
@@ -196,16 +194,6 @@ bool CReplayMovie::IsUploaded() const
 void CReplayMovie::SetUploaded( bool bUploaded )
 {
 	m_bUploaded = bUploaded;
-}
-
-void CReplayMovie::SetUploadURL( const char *pURL )
-{
-	m_strUploadURL = pURL;
-}
-
-const char *CReplayMovie::GetUploadURL() const
-{
-	return m_strUploadURL.Get();
 }
 
 const CReplayTime &CReplayMovie::GetItemDate() const

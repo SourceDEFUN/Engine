@@ -9,7 +9,6 @@ add_library(tier0 SHARED
 		dbg.cpp
 		dynfunction.cpp
 		fasttimer.cpp
-		# InterlockedCompareExchange128.masm
 		mem.cpp
 		mem_helpers.cpp
 		memdbg.cpp
@@ -37,9 +36,6 @@ target_compile_definitions(tier0 PRIVATE TIER0_DLL_EXPORT=1)
 
 if(WIN32)
     target_sources(tier0 PRIVATE assert_dialog.rc platform.cpp pme.cpp win32consoleio.cpp)
-    if(ARCHITECTURE STREQUAL 64bit)
-        target_sources(tier0 PRIVATE InterlockedCompareExchange128.S)
-    endif()
 	if(NOT DEFINED NO_VCR)
 		target_sources(tier0 PRIVATE vcrmode.cpp)
 	endif()
