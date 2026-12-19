@@ -1092,9 +1092,6 @@ void CGame::InputDetachFromGameWindow()
 
 void CGame::PlayStartupVideos( void )
 {
-	if ( Plat_IsInBenchmarkMode() )
-		return;
-
 #ifndef SWDS
 	
 	// Wait for the mode to change and stabilized

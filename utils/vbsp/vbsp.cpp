@@ -29,7 +29,6 @@ char		materialPath[1024];
 
 vec_t		microvolume = 1.0;
 qboolean	noprune;
-qboolean	glview;
 qboolean	nodetail;
 qboolean	fulldetail;
 qboolean	onlyents;
@@ -47,7 +46,6 @@ qboolean	leaktest;
 qboolean	verboseentities;
 qboolean	dumpcollide = false;
 qboolean	g_bLowPriority = false;
-qboolean	g_DumpStaticProps = false;
 qboolean	g_bSkyVis = false;			// skybox vis is off by default, toggle this to enable it
 bool		g_bLightIfMissing = false;
 bool		g_snapAxialPlanes = false;
@@ -334,11 +332,6 @@ void ProcessWorldModel (void)
 	MakeFaces (tree->headnode);
 	Msg("done (%d)\n", (int)(Plat_FloatTime() - start) );
 
-	if (glview)
-	{
-		WriteGLView (tree, source);
-	}
-
 	AssignOccluderAreas( tree );
 	Compute3DSkyboxAreas( tree->headnode, g_SkyAreas );
 	face_t *pLeafFaceList = NULL;
@@ -415,24 +408,12 @@ void ProcessSubModel( )
 
 	MakeTreePortals (tree);
 	
-#if DEBUG_BRUSHMODEL
-	if ( entity_num == DEBUG_BRUSHMODEL )
-		WriteGLView( tree, "tree_all" );
-#endif
 
 	MarkVisibleSides (tree, start, end, FULL_DETAIL);
 	MakeFaces (tree->headnode);
 
 	FixTjuncs( tree->headnode, NULL );
 	WriteBSP( tree->headnode, NULL );
-	
-#if DEBUG_BRUSHMODEL
-	if ( entity_num == DEBUG_BRUSHMODEL )
-	{
-		WriteGLView( tree, "tree_vis" );
-		WriteGLViewFaces( tree, "tree_faces" );
-	}
-#endif
 
 	FreeTree (tree);
 }
@@ -922,10 +903,6 @@ int RunVBSP( int argc, char **argv )
 			numthreads = atoi (argv[i+1]);
 			i++;
 		}
-		else if (!Q_stricmp(argv[i],"-glview"))
-		{
-			glview = true;
-		}
 		else if ( !Q_stricmp(argv[i], "-v") || !Q_stricmp(argv[i], "-verbose") )
 		{
 			Msg("verbose = true\n");
@@ -1051,11 +1028,6 @@ int RunVBSP( int argc, char **argv )
 		{
 			Msg("Dumping collision models to collideXXX.txt\n" );
 			dumpcollide = true;
-		}
-		else if ( !Q_stricmp( argv[i], "-dumpstaticprop" ) )
-		{
-			Msg("Dumping static props to staticpropXXX.txt\n" );
-			g_DumpStaticProps = true;
 		}
 		else if ( !Q_stricmp( argv[i], "-forceskyvis" ) )
 		{
@@ -1183,9 +1155,6 @@ int RunVBSP( int argc, char **argv )
 			"  -onlyents   : This option causes vbsp only import the entities from the .vmf\n"
 			"                file. -onlyents won't reimport brush models.\n"
 			"  -onlyprops  : Only update the static props and detail props.\n"
-			"  -glview     : Writes .gl files in the current directory that can be viewed\n"
-			"                with glview.exe. If you use -tmpout, it will write the files\n"
-			"                into the \\tmp folder.\n"
 			"  -nodetail   : Get rid of all detail geometry. The geometry left over is\n"
 			"                what affects visibility.\n"
 			"  -nowater    : Get rid of water brushes.\n"

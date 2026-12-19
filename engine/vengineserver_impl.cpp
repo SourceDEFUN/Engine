@@ -1613,16 +1613,6 @@ public:
 		return false;
 	}
 
-	void SetDedicatedServerBenchmarkMode( bool bBenchmarkMode )
-	{
-		g_bDedicatedServerBenchmarkMode = bBenchmarkMode;
-		if ( bBenchmarkMode )
-		{
-			extern ConVar sv_stressbots;
-			sv_stressbots.SetValue( (int)1 );
-		}
-	}
-
 	// Returns the SteamID of the game server
 	const CSteamID	*GetGameServerSteamID()
 	{

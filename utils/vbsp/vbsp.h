@@ -31,9 +31,6 @@ class CUtlBuffer;
 
 #define	TEXINFO_NODE		-1		// side is allready on a node
 
-// this will output glview files for the given brushmodel.  Brushmodel 1 is the world, 2 is the first brush entity, etc.
-#define DEBUG_BRUSHMODEL 0
-
 struct portal_t;
 struct node_t;
 
@@ -357,7 +354,6 @@ extern	qboolean	nocsg;
 extern	qboolean	noopt;
 extern  qboolean	dumpcollide;
 extern	qboolean	nodetailcuts;
-extern  qboolean	g_DumpStaticProps;
 extern	qboolean	g_bSkyVis;
 extern	vec_t		microvolume;
 extern	bool		g_snapAxialPlanes;
@@ -462,8 +458,6 @@ enum detailscreen_e
 
 // brushbsp
 
-void WriteBrushList (char *name, bspbrush_t *brush, qboolean onlyvis);
-
 bspbrush_t *CopyBrush (bspbrush_t *brush);
 
 void SplitBrush (bspbrush_t *brush, int planenum,
@@ -512,15 +506,6 @@ void EmitAreaPortals (node_t *headnode);
 
 void MakeTreePortals (tree_t *tree);
 
-//=============================================================================
-
-// glfile.c
-
-void OutputWinding (winding_t *w, FileHandle_t glview);
-void OutputWindingColor (winding_t *w, FileHandle_t glview, int r, int g, int b);
-void WriteGLView (tree_t *tree, char *source);
-void WriteGLViewFaces (tree_t *tree, const char *source);
-void WriteGLViewBrushList( bspbrush_t *pList, const char *pName );
 //=============================================================================
 
 // leakfile.c
@@ -588,7 +573,6 @@ bool IsFuncOccluder( int entity_num );
 // ivp.cpp
 class CPhysCollide;
 void EmitPhysCollision();
-void DumpCollideToGlView( CPhysCollide *pCollide, const char *pFilename );
 void EmitWaterVolumesForBSP( dmodel_t *pModel, node_t *headnode );
 
 //=============================================================================

@@ -24,7 +24,6 @@
 	#include "eventqueue.h"
 	#include "team_control_point_master.h"
 	#include "team_train_watcher.h"
-	#include "serverbenchmark_base.h"
 
 #if defined( REPLAY_ENABLED )	
 	#include "replay/ireplaysystem.h"
@@ -1483,7 +1482,7 @@ void CTeamplayRoundBasedRules::State_Enter_RND_RUNNING( void )
 void CTeamplayRoundBasedRules::CheckReadyRestart( void )
 {
 	// check round restart
-	if( m_flRestartRoundTime > 0 && m_flRestartRoundTime <= gpGlobals->curtime && !g_pServerBenchmark->IsBenchmarkRunning() )
+	if( m_flRestartRoundTime > 0 && m_flRestartRoundTime <= gpGlobals->curtime )
 	{
 		m_flRestartRoundTime = -1;
 

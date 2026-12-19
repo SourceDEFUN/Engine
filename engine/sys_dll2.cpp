@@ -411,7 +411,7 @@ public:
 			CommentPrintf( "Uptime( %f )\n", Plat_FloatTime() );
 			CommentPrintf( "SourceMod:%d,DS:%d,Crash:%d\n\n", bSourceModLoaded, m_bIsDedicatedServer, bRealCrash );
 
-			// Add g_minidumpinfo from CL_SetSteamCrashComment().
+			// Add g_minidumpinfo.
 			CommentCat( g_minidumpinfo );
 
 			// Latch in case extended stuff below crashes
@@ -1159,11 +1159,6 @@ void CEngineAPI::SetStartupInfo( StartupInfo_t &info )
 //-----------------------------------------------------------------------------
 InitReturnVal_t CEngineAPI::Init() 
 {
-	if ( CommandLine()->FindParm( "-sv_benchmark" ) != 0 )
-	{
-		Plat_SetBenchmarkMode( true );
-	}
-
 	InitReturnVal_t nRetVal = BaseClass::Init();
 	if ( nRetVal != INIT_OK )
 		return nRetVal;
@@ -2229,11 +2224,6 @@ bool EnableLongTickWatcher()
 //-----------------------------------------------------------------------------
 bool CDedicatedServerAPI::Connect( CreateInterfaceFn factory ) 
 { 
-	if ( CommandLine()->FindParm( "-sv_benchmark" ) != 0 )
-	{
-		Plat_SetBenchmarkMode( true );
-	}
-
 	if ( CommandLine()->FindParm( "-dumplongticks" ) )
 	{
 		Msg( "-dumplongticks found on command line. Activating long tick watcher thread.\n" );

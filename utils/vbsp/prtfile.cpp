@@ -228,31 +228,6 @@ void NumberLeafs( const CUtlVector<node_t *> &leaves )
 			}
 		}
 	}
-
-#if DEBUG_VISUALIZE_CLUSTERS
-	for ( int i = 0; i < g_VisClusters.Count(); i++ )
-	{
-		char name[256];
-		sprintf(name, "u:\\main\\game\\ep2\\maps\\vis_%02d.gl", i );
-		FileHandle_t fp = g_pFileSystem->Open( name, "w" );
-		Msg("Writing %s\n", name );
-		for ( bspbrush_t *pBrush = g_VisClusters[i].pBrushes; pBrush; pBrush = pBrush->next )
-		{
-			for (int i =  0; i < pBrush->numsides; i++ )
-				OutputWindingColor( pBrush->sides[i].winding, fp, 0, 255, 0 );
-		}
-		for ( int j = 0; j < leaves.Count(); j++ )
-		{
-			if ( leaves[j]->cluster == g_VisClusters[i].clusterIndex )
-			{
-				bspbrush_t *pBrush = leaves[j]->volume;
-				for (int k = 0; k < pBrush->numsides; k++ )
-					OutputWindingColor( pBrush->sides[k].winding, fp, 64 + (j&31), 64, 64 - (j&31) );
-			}
-		}
-		g_pFileSystem->Close(fp);
-	}
-#endif
 }
 
 // build a list of all vis portals that connect clusters

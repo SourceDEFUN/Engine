@@ -29,7 +29,6 @@
 #include "gl_matsysiface.h"
 #include "staticpropmgr.h"
 #include "ispatialpartitioninternal.h"
-#include "cbenchmark.h"
 #include "vox.h"
 #include "LocalNetworkBackdoor.h"
 #include <tier0/icommandline.h>
@@ -2500,120 +2499,6 @@ void CL_SetPagedPoolInfo()
 {
 #if !defined(NO_STEAM) && !defined(SWDS)
 	Plat_GetPagedPoolInfo( &g_pagedpoolinfo );
-#endif
-}
-
-void CL_SetSteamCrashComment()
-{
-	char map[ 80 ];
-	char videoinfo[ 2048 ];
-	char misc[ 256 ];
-	char driverinfo[ 2048 ];
-	char osversion[ 256 ];
-
-	map[ 0 ] = 0;
-	driverinfo[ 0 ] = 0;
-	videoinfo[ 0 ] = 0;
-	misc[ 0 ] = 0;
-	osversion[ 0 ] = 0;
-
-	if ( host_state.worldmodel )
-	{
-		CL_SetupMapName( modelloader->GetName( host_state.worldmodel ), map, sizeof( map ) );
-	}
-
-	// Secton TODO: Remove!
-	// DisplaySystemVersion( osversion, sizeof( osversion ) );
-
-	MaterialAdapterInfo_t info;
-	materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), info );
-
-	const char *dxlevel = "Unk";
-	int nDxLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
-	if ( g_pMaterialSystemHardwareConfig )
-	{
-		dxlevel = COM_DXLevelToString( nDxLevel ) ;
-	}
-
-	// Make a string out of the high part and low parts of driver version
-	char szDXDriverVersion[ 64 ];
-	Q_snprintf( szDXDriverVersion, sizeof( szDXDriverVersion ), "%ld.%ld.%ld.%ld", 
-		( long )( info.m_nDriverVersionHigh>>16 ), 
-		( long )( info.m_nDriverVersionHigh & 0xffff ), 
-		( long )( info.m_nDriverVersionLow>>16 ), 
-		( long )( info.m_nDriverVersionLow & 0xffff ) );
-
-	Q_snprintf( driverinfo, sizeof(driverinfo), "Driver Name:  %s\nDriver Version: %s\nVendorId / DeviceId:  0x%x / 0x%x\nSubSystem / Rev:  0x%x / 0x%x\nDXLevel:  %s [%d]\nVid:  %i x %i",
-		info.m_pDriverName,
-		szDXDriverVersion,
-		info.m_VendorID,
-		info.m_DeviceID,
-		info.m_SubSysID,
-		info.m_Revision,
-		dxlevel ? dxlevel : "Unk", nDxLevel, 
-		videomode->GetModeWidth(), videomode->GetModeHeight() );
-
-	ConVarRef mat_picmip( "mat_picmip" );
-	ConVarRef mat_forceaniso( "mat_forceaniso" );
-	ConVarRef mat_trilinear( "mat_trilinear" );
-	ConVarRef mat_antialias( "mat_antialias" );
-	ConVarRef mat_aaquality( "mat_aaquality" );
-	ConVarRef r_shadowrendertotexture( "r_shadowrendertotexture" );
-	ConVarRef r_flashlightdepthtexture( "r_flashlightdepthtexture" );
-	ConVarRef r_waterforceexpensive( "r_waterforceexpensive" );
-		ConVarRef r_waterforcereflectentities( "r_waterforcereflectentities" );
-		ConVarRef mat_vsync( "mat_vsync" );
-		ConVarRef r_rootlod( "r_rootlod" );
-		ConVarRef mat_reducefillrate( "mat_reducefillrate" );
-		ConVarRef mat_motion_blur_enabled( "mat_motion_blur_enabled" );
-		ConVarRef mat_queue_mode( "mat_queue_mode" );
-
-		Q_snprintf( videoinfo, sizeof(videoinfo), "picmip: %i forceansio: %i trilinear: %i antialias: %i vsync: %i rootlod: %i reducefillrate: %i\n"\
-			"shadowrendertotexture: %i r_flashlightdepthtexture %i waterforceexpensive: %i waterforcereflectentities: %i mat_motion_blur_enabled: %i mat_queue_mode %i",
-											mat_picmip.GetInt(), mat_forceaniso.GetInt(), mat_trilinear.GetInt(), mat_antialias.GetInt(), 
-											mat_vsync.GetInt(), r_rootlod.GetInt(), mat_reducefillrate.GetInt(), 
-											r_shadowrendertotexture.GetInt(), r_flashlightdepthtexture.GetInt(),
-											r_waterforceexpensive.GetInt(), r_waterforcereflectentities.GetInt(),
-											mat_motion_blur_enabled.GetInt(), mat_queue_mode.GetInt() );
-	int latency = 0;
-	if ( cl.m_NetChannel )
-	{
-		latency = (int)( 1000.0f * cl.m_NetChannel->GetAvgLatency( FLOW_OUTGOING ) );
-	}
-
-	Q_snprintf( misc, sizeof( misc ), "skill:%i rate %i update %i cmd %i latency %i msec", 
-		skill.GetInt(),
-		cl_rate->GetInt(),
-		(int)cl_updaterate->GetFloat(),
-		(int)cl_cmdrate->GetFloat(),
-		latency
-	);
-
-	const char *pNetChannel = "Not Connected";
-	if ( cl.m_NetChannel )
-	{
-		pNetChannel = cl.m_NetChannel->GetRemoteAddress().ToString();
-	}
-
-		CL_SetPagedPoolInfo();
-
-		Q_snprintf( g_minidumpinfo, sizeof(g_minidumpinfo),
-				"Map: %s\n"\
-				"Game: %s\n"\
-				"Build: %i\n"\
-				"Misc: %s\n"\
-				"Net: %s\n"\
-				"cmdline:%s\n"\
-				"driver: %s\n"\
-				"video: %s\n"\
-				"OS: %s\n",
-				map, com_gamedir, build_number(), misc, pNetChannel, CommandLine()->GetCmdLine(), driverinfo, videoinfo, osversion );
-
-		char full[ 4096 ];
-		Q_snprintf( full, sizeof( full ), "%sPP PAGES: used: %d, free %d\n", g_minidumpinfo, (int)g_pagedpoolinfo.numPagesUsed, (int)g_pagedpoolinfo.numPagesFree );
-
-#ifndef NO_STEAM
-	SteamAPI_SetMiniDumpComment( full );
 #endif
 }
 

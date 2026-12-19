@@ -139,13 +139,6 @@ void ReadFile( char const *pName )
 	}
 }
 
-
-void BenchMark( CUtlVector<char *> &names )
-{
-	for( int i = 0; i < names.Count(); i++ )
-		ReadFile( names[i] );
-}
-
 static void AddFileToPack( CPackedStore &mypack, char const *pSrcName, int nPreloadSize = 0, char const *pDestName = NULL )
 {
 	// Check to make sure that no restricted file types are being added to the VPK
@@ -2122,27 +2115,6 @@ int main(int argc, char **argv)
 				break;
 			}
 		}
-	}
-	else if ( V_strcmp( pszCommand, "B" ) == 0 )
-	{
-		if ( argc != 4 )
-		{
-			fprintf( stderr, "Incorrect number of arguments for '%s' command.\n", pszCommand );
-			exit(1);
-		}
-
-		// benchmark
-		CRequiredInputTextFile hResponseFile( argv[3] );
-		CUtlStringList files;
-		hResponseFile.ReadLines( files );
-		printf("%d files\n", files.Count() );
-		float stime = Plat_FloatTime();
-		BenchMark( files );
-		printf( " time no pack = %f\n", Plat_FloatTime() - stime );
-		//g_pFullFileSystem->AddVPKFile( argv[2] );
-		//stime = Plat_FloatTime();
-		//BenchMark( files );
-		//printf( " time pack = %f\n", Plat_FloatTime() - stime );
 	}
 	else if ( V_strcmp( pszCommand, "rehash" ) == 0 )
 	{

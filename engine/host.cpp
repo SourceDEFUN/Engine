@@ -147,7 +147,6 @@ extern char	*CM_EntityString( void );
 extern ConVar host_map;
 extern ConVar sv_cheats;
 
-bool g_bDedicatedServerBenchmarkMode = false;
 bool g_bAllowSecureServers = true;
 bool g_bLowViolence = false;
 
@@ -1426,8 +1425,6 @@ void Host_AccumulateTime( float dt )
 	if ( demoplayer->IsPlayingTimeDemo() )
 		bUseNormalTickTime = false;
 #endif
-	if ( g_bDedicatedServerBenchmarkMode )
-		bUseNormalTickTime = false;
 
 	if ( bUseNormalTickTime )
 	{

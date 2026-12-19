@@ -156,20 +156,3 @@ bool UploadData( char const *cserIP, char const *tablename, KeyValues *fields )
 
 	return false;
 }
-
-/*
-CON_COMMAND( datatest, "" )
-{
-	KeyValues *kv = new KeyValues( "data" );
-	kv->SetString( "IDHash", "abcdefg" );
-	kv->SetString( "Time", "DATETIME" );
-	kv->SetString( "DXDeviceID", "1001" );
-	kv->SetString( "DXVendorID", "1001" );
-	kv->SetString( "Framerate", "999" );
-	kv->SetString( "BuildNumber", va( "%i", build_number() ) );
-
-	bool bret = UploadData( "127.0.0.1:27013", "benchmark", kv );
-
-	kv->deleteThis();
-}
-*/

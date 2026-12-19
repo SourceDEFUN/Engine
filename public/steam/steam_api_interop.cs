@@ -6867,7 +6867,6 @@ public enum ELaunchOptionType
 	k_ELaunchOptionType_Server = 6,
 	k_ELaunchOptionType_Editor = 7,
 	k_ELaunchOptionType_Manual = 8,
-	k_ELaunchOptionType_Benchmark = 9,
 	k_ELaunchOptionType_Option1 = 10,
 	k_ELaunchOptionType_Option2 = 11,
 	k_ELaunchOptionType_Option3 = 12,

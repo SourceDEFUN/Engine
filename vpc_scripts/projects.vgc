@@ -299,11 +299,6 @@ $Project "genrandomvectors"
 	"utils\genrandomvectors\genrandomvectors.vpc" [$WIN32]
 }
 
-$Project "glview"
-{
-	"utils\glview\glview.vpc" [$WIN32]
-}
-
 $Project "height2normal"
 {
 	"utils\height2normal\height2normal.vpc" [$WIN32]
@@ -987,11 +982,6 @@ $Project "tier3test"
 $Project "toolutils"
 {
 	"tools\toolutils\toolutils.vpc" [$WIN32]
-}
-
-$Project "traceperf"
-{
-	"vphysics\traceperf\traceperf.vpc"
 }
 
 $Project "ui"

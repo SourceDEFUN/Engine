@@ -47,7 +47,6 @@
 #ifndef SWDS
 #include "vgui_baseui_interface.h"
 #endif
-#include "cbenchmark.h"
 #include "client.h"
 #include "hltvserver.h"
 #include "replay_internal.h"
@@ -72,7 +71,6 @@
 #include "cl_rcon.h"
 #include "host_state.h"
 #include "voice.h"
-#include "cbenchmark.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -2833,9 +2831,6 @@ void SV_Think( bool bIsSimulating )
 	bIsSimulating =  bIsSimulating && ( sv.IsMultiplayer() || cl.IsActive() );
 
 	g_pServerPluginHandler->GameFrame( bIsSimulating );
-
-	if( bIsSimulating )
-		GetBenchResultsMgr()->Frame();
 }
 
 //-----------------------------------------------------------------------------

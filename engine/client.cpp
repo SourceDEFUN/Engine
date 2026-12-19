@@ -1841,8 +1841,6 @@ void CClientState::FinishSignonState_New()
 
 	SendClientInfo();
 
-	CL_SetSteamCrashComment();
-
 	// tell server that we entered now that state
 	m_NetChannel->SendNetMsg( NET_SignonState( m_nSignonState, m_nServerCount ) );
 }

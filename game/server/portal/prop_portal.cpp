@@ -298,9 +298,6 @@ void CProp_Portal::OnRestore()
 	}
 }
 
-void DumpActiveCollision( const CPortalSimulator *pPortalSimulator, const char *szFileName );
-void PortalSimulatorDumps_DumpCollideToGlView( CPhysCollide *pCollide, const Vector &origin, const QAngle &angles, float fColorScale, const char *pFilename );
-
 bool CProp_Portal::TestCollision( const Ray_t &ray, unsigned int fContentsMask, trace_t& tr )
 {
 	physcollision->TraceBox( ray, MASK_ALL, NULL, m_pCollisionShape, GetAbsOrigin(), GetAbsAngles(), &tr );

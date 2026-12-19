@@ -35,11 +35,6 @@ static double g_PerformanceCounterToUS;
 static LARGE_INTEGER g_ClockStart;
 static bool s_bTimeInitted;
 
-// Benchmark mode uses this heavy-handed method 
-static bool g_bBenchmarkMode = false;
-static double g_FakeBenchmarkTime = 0;
-static double g_FakeBenchmarkTimeInc = 1.0 / 66.0;
-
 static void InitTime()
 {
 	if( !s_bTimeInitted )
@@ -53,25 +48,10 @@ static void InitTime()
 	}
 }
 
-bool Plat_IsInBenchmarkMode()
-{
-	return g_bBenchmarkMode;
-}
-
-void Plat_SetBenchmarkMode( bool bBenchmark )
-{
-	g_bBenchmarkMode = bBenchmark;
-}
-
 double Plat_FloatTime()
 {
 	if (! s_bTimeInitted )
 		InitTime();
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return g_FakeBenchmarkTime;
-	}
 
 	LARGE_INTEGER CurrentTime;
 
@@ -86,11 +66,6 @@ uint32 Plat_MSTime()
 {
 	if (! s_bTimeInitted )
 		InitTime();
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return (uint32)(g_FakeBenchmarkTime * 1000.0);
-	}
 
 	LARGE_INTEGER CurrentTime;
 
@@ -103,11 +78,6 @@ uint64 Plat_USTime()
 {
 	if (! s_bTimeInitted )
 		InitTime();
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return (uint64)(g_FakeBenchmarkTime * 1e6);
-	}
 
 	LARGE_INTEGER CurrentTime;
 

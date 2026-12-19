@@ -1728,14 +1728,9 @@ void InitExtraClientCmdCanExecuteVars()
 //-----------------------------------------------------------------------------
 void ClientDLL_Init( void )
 {
-	extern void CL_SetSteamCrashComment();
-
 	// Assert ClientDLL_Load successfully created these interfaces, as we need them to init properly
 	Assert ( g_ClientDLL );
 	Assert ( g_ClientFactory );
-
-	// this will get updated after we load a map, but this gets video info if we sys_error() prior to loading a map
-	CL_SetSteamCrashComment();
 
 	if ( g_ClientDLL )
 	{

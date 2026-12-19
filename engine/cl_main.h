@@ -178,7 +178,6 @@ bool CL_ShouldLoadBackgroundLevel( const CCommand &args );
 
 bool CL_IsHL2Demo();
 bool CL_IsPortalDemo();
-void CL_SetSteamCrashComment();
 
 void CL_CheckForPureServerWhitelist( /* out */ IFileList *&pFilesToReload );
 void CL_ReloadFilesInList( IFileList *pFilesToReload );

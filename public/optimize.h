@@ -21,8 +21,6 @@
 
 #define OPTIMIZED_MODEL_FILE_VERSION 7
 
-extern bool g_bDumpGLViewFiles;
-
 struct s_bodypart_t;
 
 namespace OptimizedModel

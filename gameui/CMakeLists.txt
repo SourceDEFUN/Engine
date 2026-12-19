@@ -32,7 +32,6 @@ add_library(GameUI SHARED
 		LabeledCommandComboBox.cpp
 		URLButton.cpp
 		vcontrolslistpanel.cpp
-		BenchmarkDialog.cpp
 		BonusMapsDialog.cpp
 		CommentaryDialog.cpp
 		CommentaryExplanationDialog.cpp

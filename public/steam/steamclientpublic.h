@@ -447,7 +447,6 @@ enum ELaunchOptionType
 	k_ELaunchOptionType_Server		= 6,	// runs dedicated server for this game
 	k_ELaunchOptionType_Editor		= 7,	// runs game editor
 	k_ELaunchOptionType_Manual		= 8,	// shows game manual
-	k_ELaunchOptionType_Benchmark	= 9,	// runs game benchmark
 	k_ELaunchOptionType_Option1		= 10,	// generic run option, uses description field for game name
 	k_ELaunchOptionType_Option2		= 11,	// generic run option, uses description field for game name
 	k_ELaunchOptionType_Option3     = 12,	// generic run option, uses description field for game name

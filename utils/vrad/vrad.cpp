@@ -56,7 +56,6 @@ float		dispchop = 8.0f;	// number of luxel widths for a patch
 float		g_MaxDispPatchRadius = 1500.0f;			// Maximum radius allowed for displacement patches
 qboolean	g_bDumpPatches;
 bool	    bDumpNormals = false;
-bool		g_bDumpRtEnv = false;
 bool		bRed2Black = true;
 bool		g_bFastAmbient = false;
 bool        g_bNoSkyRecurse = false;
@@ -1306,34 +1305,6 @@ void WriteWorld (char *name, int iBump)
 	g_pFileSystem->Close( out );
 }
 
-void WriteRTEnv (char *name)
-{
-	FileHandle_t out;
-
-	out = g_pFileSystem->Open( name, "w" );
-	if (!out)
-		Error ("Couldn't open %s", name);
-
-	winding_t *triw = AllocWinding( 3 );
-	triw->numpoints = 3;
-
-	for( int i = 0; i < g_RtEnv.OptimizedTriangleList.Size(); i++ )
-	{
-		triw->p[0] = g_RtEnv.OptimizedTriangleList[i].Vertex( 0);
-		triw->p[1] = g_RtEnv.OptimizedTriangleList[i].Vertex( 1);
-		triw->p[2] = g_RtEnv.OptimizedTriangleList[i].Vertex( 2);
-		int id = g_RtEnv.OptimizedTriangleList[i].m_Data.m_GeometryData.m_nTriangleID;
-		Vector color(0, 0, 0);
-		if (id & TRACE_ID_OPAQUE) color.Init(0, 255, 0);
-		if (id & TRACE_ID_SKY) color.Init(0, 0, 255);
-		if (id & TRACE_ID_STATICPROP) color.Init(255, 0, 0);
-		WriteWinding(out, triw, color);
-	}
-	FreeWinding(triw);
-
-	g_pFileSystem->Close( out );
-}
-
 void WriteWinding (FileHandle_t out, winding_t *w, Vector& color )
 {
 	int			i;
@@ -2264,10 +2235,6 @@ void VRAD_LoadBSP( char const *pFilename )
 	StaticDispMgr()->AddPolysForRayTrace();
 	StaticPropMgr()->AddPolysForRayTrace();
 
-	// Dump raytracer for glview
-	if ( g_bDumpRtEnv )
-		WriteRTEnv("trace.txt");
-
 	// Build acceleration structure
 	printf ( "Setting up ray-trace acceleration structure... ");
 	float start = Plat_FloatTime();
@@ -2411,10 +2378,6 @@ int ParseCommandLine( int argc, char **argv, bool *onlydetail )
 		else if ( !Q_stricmp( argv[i], "-dumpnormals" ) )
 		{
 			bDumpNormals = true;
-		}
-		else if ( !Q_stricmp( argv[i], "-dumptrace" ) )
-		{
-			g_bDumpRtEnv = true;
 		}
 		else if ( !Q_stricmp( argv[i], "-LargeDispSampleRadius" ) )
 		{
@@ -2815,7 +2778,6 @@ void PrintUsage( int argc, char **argv )
 		"  -novconfig      : Don't bring up graphical UI on vproject errors.\n"
 		"  -dump           : Write debugging .txt files.\n"
 		"  -dumpnormals    : Write normals to debug files.\n"
-		"  -dumptrace      : Write ray-tracing environment to debug files.\n"
 		"  -threads        : Control the number of threads vbsp uses (defaults to the #\n"
 		"                    or processors on your machine).\n"
 		"  -lights <file>  : Load a lights file in addition to lights.rad and the\n"

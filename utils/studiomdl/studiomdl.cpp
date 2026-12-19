@@ -9434,7 +9434,6 @@ void UsageAndExit()
 		"options:\n"
 		"[-a <normal_blend_angle>]\n"
 		"[-checklengths]\n"
-		"[-d] - dump glview files\n"
 		"[-definebones]\n"
 		"[-f] - flip all triangles\n"
 		"[-fullcollide] - don't truncate really big collisionmodels\n"
@@ -9659,8 +9658,6 @@ bool CStudioMDLApp::ParseArguments()
 
 	g_realignbones = false;
 	g_constdirectionalightdot = 0;
-
-	g_bDumpGLViewFiles = false;
 	g_quiet = false;
 
 	g_illumpositionattachment = 0;
@@ -9866,9 +9863,6 @@ bool CStudioMDLApp::ParseArguments()
 				break;
 			case 'i':
 				ignore_warnings = 1;
-				break;
-			case 'd':
-				g_bDumpGLViewFiles = true;
 				break;
 //			case 'p':
 //				i++;

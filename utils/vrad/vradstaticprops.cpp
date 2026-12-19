@@ -562,52 +562,6 @@ inline static Vector* PositionFromIndex( const mstudio_meshvertexdata_t *vertDat
 }
 
 
-//-----------------------------------------------------------------------------
-// Purpose: Writes a glview text file containing the collision surface in question
-// Input  : *pCollide - 
-//			*pFilename - 
-//-----------------------------------------------------------------------------
-void DumpCollideToGlView( vcollide_t *pCollide, const char *pFilename )
-{
-	if ( !pCollide )
-		return;
-
-	Msg("Writing %s...\n", pFilename );
-
-	FILE *fp = fopen( pFilename, "w" );
-	for (int i = 0; i < pCollide->solidCount; ++i)
-	{
-		Vector *outVerts;
-		int vertCount = s_pPhysCollision->CreateDebugMesh( pCollide->solids[i], &outVerts );
-		int triCount = vertCount / 3;
-		int vert = 0;
-
-		unsigned char r = (i & 1) * 64 + 64;
-		unsigned char g = (i & 2) * 64 + 64;
-		unsigned char b = (i & 4) * 64 + 64;
-
-		float fr = r / 255.0f;
-		float fg = g / 255.0f;
-		float fb = b / 255.0f;
-
-		for ( int i = 0; i < triCount; i++ )
-		{
-			fprintf( fp, "3\n" );
-			fprintf( fp, "%6.3f %6.3f %6.3f %.2f %.3f %.3f\n", 
-				outVerts[vert].x, outVerts[vert].y, outVerts[vert].z, fr, fg, fb );
-			vert++;
-			fprintf( fp, "%6.3f %6.3f %6.3f %.2f %.3f %.3f\n", 
-				outVerts[vert].x, outVerts[vert].y, outVerts[vert].z, fr, fg, fb );
-			vert++;
-			fprintf( fp, "%6.3f %6.3f %6.3f %.2f %.3f %.3f\n", 
-				outVerts[vert].x, outVerts[vert].y, outVerts[vert].z, fr, fg, fb );
-			vert++;
-		}
-		s_pPhysCollision->DestroyDebugMesh( vertCount, outVerts );
-	}
-	fclose( fp );
-}
-
 
 static bool PointInTriangle( const Vector2D &p, const Vector2D &v0, const Vector2D &v1, const Vector2D &v2 )
 {
@@ -967,14 +921,6 @@ void CVradStaticPropMgr::CreateCollisionModel( char const* pModelName )
 		vcollide_t *pCollide = &m_StaticPropDict[i].m_loadedModel;
 		s_pPhysCollision->VCollideLoad( pCollide, header.solidCount, (const char *)bufphy.PeekGet(), bufphy.TellPut() - bufphy.TellGet() );
 		m_StaticPropDict[i].m_pModel = m_StaticPropDict[i].m_loadedModel.solids[0];
-
-		/*
-		static int propNum = 0;
-		char tmp[128];
-		sprintf( tmp, "staticprop%03d.txt", propNum );
-		DumpCollideToGlView( pCollide, tmp );
-		++propNum;
-		*/
 	}
 	else
 	{

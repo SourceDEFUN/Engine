@@ -65,35 +65,6 @@ void DrawBrushList (bspbrush_t *brush, node_t *node)
 	GLS_EndScene ();
 }
 
-/*
-================
-WriteBrushList
-================
-*/
-void WriteBrushList (char *name, bspbrush_t *brush, qboolean onlyvis)
-{
-	int		i;
-	side_t	*s;
-
-	qprintf ("writing %s\n", name);
-	FileHandle_t f = g_pFileSystem->Open(name, "w");
-
-	for ( ; brush ; brush=brush->next)
-	{
-		for (i=0 ; i<brush->numsides ; i++)
-		{
-			s = &brush->sides[i];
-			if (!s->winding)
-				continue;
-			if (onlyvis && !s->visible)
-				continue;
-			OutputWinding (brush->sides[i].winding, f);
-		}
-	}
-
-	g_pFileSystem->Close (f);
-}
-
 void PrintBrush (bspbrush_t *brush)
 {
 	int		i;

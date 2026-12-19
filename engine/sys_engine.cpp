@@ -235,7 +235,7 @@ bool CEngine::Load( bool bDedicated, const char *rootdir )
 //-----------------------------------------------------------------------------
 bool CEngine::FilterTime( float dt )
 {
-	if ( sv.IsDedicated() && !g_bDedicatedServerBenchmarkMode )
+	if ( sv.IsDedicated() )
 	{
 		m_flMinFrameTime = host_nexttick;
 		return ( dt >= host_nexttick );
@@ -271,7 +271,6 @@ bool CEngine::FilterTime( float dt )
 #if !defined(SWDS)
 		    !demoplayer->IsPlayingTimeDemo() && 
 #endif
-			!g_bDedicatedServerBenchmarkMode && 
 			dt < minframetime )
 		{
 			// framerate is too high

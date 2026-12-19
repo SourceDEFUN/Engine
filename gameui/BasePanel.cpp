@@ -58,7 +58,6 @@ using namespace vgui;
 #include "ChangeGameDialog.h"
 #include "BackgroundMenuButton.h"
 #include "PlayerListDialog.h"
-#include "BenchmarkDialog.h"
 #include "LoadCommentaryDialog.h"
 #include "ControllerDialog.h"
 #include "BonusMapsDatabase.h"
@@ -906,7 +905,6 @@ static const char *g_rgValidCommands[] =
 	"OpenSaveGameDialog",
 	"OpenCustomMapsDialog",
 	"OpenOptionsDialog",
-	"OpenBenchmarkDialog",
 	"OpenServerBrowser",
 	"OpenFriendsDialog",
 	"OpenLoadDemoDialog",
@@ -1814,10 +1812,6 @@ void CBasePanel::RunMenuCommand(const char *command)
 		{
 			OnOpenControllerDialog();
 		}
-	}
-	else if ( !Q_stricmp( command, "OpenBenchmarkDialog" ) )
-	{
-		OnOpenBenchmarkDialog();
 	}
 	else if ( !Q_stricmp( command, "OpenServerBrowser" ) )
 	{
@@ -2747,19 +2741,6 @@ void CBasePanel::OnOpenControllerDialog()
 	}
 
 	m_hControllerDialog->Activate();
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: 
-//-----------------------------------------------------------------------------
-void CBasePanel::OnOpenBenchmarkDialog()
-{
-	if (!m_hBenchmarkDialog.Get())
-	{
-		m_hBenchmarkDialog = new CBenchmarkDialog(this, "BenchmarkDialog");
-		PositionDialog( m_hBenchmarkDialog );
-	}
-	m_hBenchmarkDialog->Activate();
 }
 
 //-----------------------------------------------------------------------------

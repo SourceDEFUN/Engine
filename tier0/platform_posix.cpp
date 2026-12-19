@@ -54,10 +54,6 @@
 extern VCRMode_t g_VCRMode;
 #endif
 
-static bool g_bBenchmarkMode = false;
-static double g_FakeBenchmarkTime = 0;
-static double g_FakeBenchmarkTimeInc = 1.0 / 66.0;
-
 #ifdef USE_RDTSC_FOR_FLOATTIME
 
 static bool s_bTimeInitted;
@@ -67,16 +63,6 @@ static float s_flRDTSCToMicroSeconds;
 static double s_flRDTSCScale;
 
 #endif // USE_RDTSC_FOR_FLOATTIME
-
-bool Plat_IsInBenchmarkMode()
-{
-	return g_bBenchmarkMode;
-}
-
-void Plat_SetBenchmarkMode( bool bBenchmark )
-{
-	g_bBenchmarkMode = bBenchmark;
-}
 
 
 #define N_ITERATIONS_OF_RDTSC_TEST_TO_RUN 5					// should be odd
@@ -240,12 +226,6 @@ static FORCEINLINE void TestTimeSystem( void )
 
 double Plat_FloatTime()
 {
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return g_FakeBenchmarkTime;
-	}
-	
 #ifdef OSX
 	// OSX
 	static uint64 start_time = 0;
@@ -306,12 +286,6 @@ double Plat_FloatTime()
 
 unsigned int Plat_MSTime()
 {
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return (unsigned int)(g_FakeBenchmarkTime * 1000.0);
-	}
-
 #ifdef USE_RDTSC_FOR_FLOATTIME
 	if ( ! s_bTimeInitted )
 	{
@@ -332,12 +306,6 @@ unsigned int Plat_MSTime()
 
 uint64 Plat_USTime()
 {
-	if ( g_bBenchmarkMode )
-	{
-		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return (unsigned int)(g_FakeBenchmarkTime * 1000000.0);
-	}
-
 #ifdef USE_RDTSC_FOR_FLOATTIME
 	if ( ! s_bTimeInitted )
 	{

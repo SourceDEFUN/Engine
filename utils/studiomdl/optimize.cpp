@@ -41,7 +41,6 @@
 #include "tier1/smartptr.h"
 #include "tier2/p4helpers.h"
 
-bool g_bDumpGLViewFiles;
 extern bool g_IHVTest;
 
 // flush bones between strips rather than deallocating the LRU.
@@ -51,24 +50,6 @@ extern int FindMaterialByName( const char *pMaterialName );
 
 namespace OptimizedModel
 {
-
-//-----------------------------------------------------------------------------
-// Defines which debugging output file we will see
-//-----------------------------------------------------------------------------
-
-enum 
-{ 
-	WRITEGLVIEW_SHOWMESH			= 0x00000001,
-	WRITEGLVIEW_SHOWSTRIPGROUP		= 0x00000002,
-	WRITEGLVIEW_SHOWSTRIP			= 0x00000004,
-	WRITEGLVIEW_SHOWSUBSTRIP		= 0x00000008,
-	WRITEGLVIEW_SHOWFLEXED			= 0x00000010,
-	WRITEGLVIEW_SHOWSW				= 0x00000020,
-	WRITEGLVIEW_SHOWMESHPROPS		= 0x00000040,
-	WRITEGLVIEW_SHOWVERTNUMBONES	= 0x00000080,
-	WRITEGLVIEW_SHOWSTRIPNUMBONES	= 0x00000100,
-	WRITEGLVIEW_FORCEUINT			= 0xffffffff
-};
 
 //-----------------------------------------------------------------------------
 // This is used to help us figure out where in the file data should go
@@ -264,7 +245,7 @@ class COptimizedModel
 public:
 	bool OptimizeFromStudioHdr( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts, int vertCacheSize, 
 		bool usesFixedFunction, bool bForceSoftwareSkin, bool bHWFlex, int maxBonesPerVert, int maxBonesPerTri, 
-		int maxBonesPerStrip, const char *fileName, const char *glViewFileName );
+		int maxBonesPerStrip, const char *fileName );
 
 private:
 	void CleanupEverything();
@@ -368,9 +349,6 @@ private:
 	//
 
 
-	// This writes the GL debugging files
-	void WriteGLViewFiles( studiohdr_t *pHdr, const char *glViewFileName );
-
 	void OutputMemoryUsage( void );
 	bool IsVertexFlexed( mstudiomesh_t *pStudioMesh, int vertID ) const;
 	void BuildNeighborInfo( TriangleList_t& list, int nMaxVertexId );
@@ -393,16 +371,9 @@ private:
 	void WriteStrip( int stripID, Strip_t *pStrip, int indexID, int vertID, int boneID );
 	void WriteBoneStateChange( int boneID, BoneStateChange_t *boneStateChange );
 	
-	void DrawGLViewTriangle( FILE *fp, Vector& pos1, Vector& pos2, Vector& pos3,
-										 Vector& color1, Vector& color2, Vector& color3 );
-	void WriteGLViewFile( studiohdr_t *phdr, const char *pFileName, unsigned int flags, float shrinkFactor );
 	void ShrinkVerts( float shrinkFactor );
-	void GLViewDrawBegin( int mode );
 	void CheckVertBoneWeights( Vertex_t *pVert, mstudiomodel_t *pStudioModel, mstudiomesh_t *pStudioMesh );
-	void GLViewVert( FILE *fp, Vertex_t vert, int index, Vector& color, mstudiomodel_t *pStudioModel, mstudiomesh_t *pStudioMesh, bool showSubStrips, float shrinkFraction );
-	void GLViewDrawEnd( void );
 	void SetMeshPropsColor( unsigned int meshFlags, Vector& color );
-	void SetFlexedAndSkinColor( unsigned int glViewFlags, unsigned int stripGroupFlags, Vector& color );
 	void SetColorFromNumVertexBones( int numBones, Vector& color );
 	Vector& GetOrigVertPosition( mstudiomodel_t *pStudioModel, mstudiomesh_t *pStudioMesh, Vertex_t *pVert );
 	float GetOrigVertBoneWeightValue( mstudiomodel_t *pStudioModel, mstudiomesh_t *pStudioMesh, Vertex_t *pVert, int boneID );
@@ -1801,40 +1772,6 @@ void COptimizedModel::SourceMeshToTriangleList( s_model_t *pSrcModel, s_mesh_t *
 	}
 }
 
-/*
-static void WriteSourceMesh( s_model_t *pSrcModel, s_mesh_t *pSrcMesh, int red_, int grn_, int blu_ )
-{
-	FILE *fp;
-	fp = fopen( "blah.glv", "a+" );
-	float red, grn, blu;
-
-	red = ( float )rand() / ( float )VALVE_RAND_MAX;
-	grn = ( float )rand() / ( float )VALVE_RAND_MAX;
-	blu = ( float )rand() / ( float )VALVE_RAND_MAX;
-	float len = red * red + grn * grn + blu * blu;
-	len = sqrt( len );
-	red *= 255.0f / len;
-	grn *= 255.0f / len;
-	blu *= 255.0f / len;
-	
-	s_face_t *pFaces = pSrcModel->source->face + pSrcMesh->faceoffset;
-	int i;
-	for( i = 0; i < pSrcMesh->numfaces; i++ )
-	{
-		const s_face_t &face = pFaces[i];
-		Vector a, b, c;
-		a = pSrcModel->source->vertex[pSrcMesh->vertexoffset + face.a];
-		b = pSrcModel->source->vertex[pSrcMesh->vertexoffset + face.b];
-		c = pSrcModel->source->vertex[pSrcMesh->vertexoffset + face.c];
-		fprintf( fp, "3\n" );
-		fprintf( fp, "%f %f %f %f %f %f\n", a[0], a[1], a[2], red, grn, blu );
-		fprintf( fp, "%f %f %f %f %f %f\n", c[0], c[1], c[2], red, grn, blu );
-		fprintf( fp, "%f %f %f %f %f %f\n", b[0], b[1], b[2], red, grn, blu );
-	}
-	fclose( fp );
-}
-*/
-
 static void RandomColor( Vector& color )
 {
 	color[0] = ( ( float )rand() ) / ( float )VALVE_RAND_MAX;
@@ -1842,62 +1779,6 @@ static void RandomColor( Vector& color )
 	color[2] = ( ( float )rand() ) / ( float )VALVE_RAND_MAX;
 	VectorNormalize( color );
 }
-
-/*
-static void GLViewCube( Vector pos, float size, FILE *fp )
-{
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] + size );
-
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] - size );
-
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] + size );
-
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] + size );
-
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] + size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] - size, pos[1] - size, pos[2] + size );
-
-	fprintf( fp, "4\n" );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] - size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] + size, pos[2] + size );
-	fprintf( fp, "%f %f %f 255 0 0\n", pos[0] + size, pos[1] - size, pos[2] + size );
-}
-*/
-
-#if 0
-static void MStudioBoneWeightToSBoneWeight( s_boneweight_t &sbone, const mstudioboneweight_t &mbone, 
-										   const s_source_t *pSrc )
-{
-	int i;
-	for( i = 0; i < mbone.numbones; i++ )
-	{
-		sbone.bone[i] = pSrc->boneimap[mbone.bone[i]];
-//		sbone.bone[i] = mbone.bone[i];
-		sbone.weight[i] = mbone.weight[i];
-	}
-	sbone.numbones = mbone.numbones;
-}
-#endif
 
 void COptimizedModel::CreateLODTriangleList( s_model_t *pSrcModel, int nLodID, s_source_t* pSrc,
 											mstudiomodel_t *pStudioModel,
@@ -2851,7 +2732,7 @@ static int CalcNumMaterialReplacements()
 bool COptimizedModel::OptimizeFromStudioHdr( studiohdr_t *pHdr, s_bodypart_t *pSrcBodyParts, 
 		int vertCacheSize, 
 		bool usesFixedFunction, bool bForceSoftwareSkin, bool bHWFlex, int maxBonesPerVert, int maxBonesPerTri, 
-		int maxBonesPerStrip, const char *pFileName, const char *glViewFileName )
+		int maxBonesPerStrip, const char *pFileName )
 {
 	Assert( maxBonesPerVert <= MAX_NUM_BONES_PER_VERT );
 	Assert( maxBonesPerTri <= MAX_NUM_BONES_PER_TRI );
@@ -2871,9 +2752,6 @@ bool COptimizedModel::OptimizeFromStudioHdr( studiohdr_t *pHdr, s_bodypart_t *pS
 	// Write it out to disk
 	WriteVTXFile( pHdr, pFileName, stats );
 	
-	// Write out debugging files....
-	WriteGLViewFiles( pHdr, glViewFileName );
-	
 	//	DebugCrap( pHdr );
 
 //	PrintBoneStateChanges( pHdr, 1 );
@@ -2891,19 +2769,6 @@ bool COptimizedModel::OptimizeFromStudioHdr( studiohdr_t *pHdr, s_bodypart_t *pS
 
 	return true;
 }
-
-
-static int numGLViewTrangles = 0;
-static int numGLViewSWDegenerates = 0;
-static int numGLViewHWDegenerates = 0;
-
-
-enum 
-{ 
-	GLVIEWDRAW_TRILIST, 
-	GLVIEWDRAW_TRISTRIP, 
-	GLVIEWDRAW_NONE 
-};
 
 static int s_DrawMode;
 static int s_LastThreeIndices[3];
@@ -3004,64 +2869,6 @@ void COptimizedModel::SetMeshPropsColor( unsigned int meshFlags, Vector& color )
 	}
 }
 
-void COptimizedModel::SetFlexedAndSkinColor( unsigned int glViewFlags, unsigned int stripGroupFlags, Vector& color )
-{
-	if( ( glViewFlags & WRITEGLVIEW_SHOWFLEXED ) && ( glViewFlags & WRITEGLVIEW_SHOWSW ) )
-	{
-		if( ( stripGroupFlags & STRIPGROUP_IS_FLEXED ) && 
-			( stripGroupFlags & STRIPGROUP_IS_HWSKINNED ) )
-		{
-			// flexed and hw skinned = yellow
-			color[0] = 1.0f; color[1] = 1.0f; color[2] = 0.0f;
-		}
-		else if( !( stripGroupFlags & STRIPGROUP_IS_FLEXED ) && 
-				 ( stripGroupFlags & STRIPGROUP_IS_HWSKINNED ) )
-		{
-			// not flexed and hw skinned = green
-			color[0] = 0.0f; color[1] = 1.0f; color[2] = 0.0f;
-		}
-		else if( !( stripGroupFlags & STRIPGROUP_IS_FLEXED ) && 
-				 !( stripGroupFlags & STRIPGROUP_IS_HWSKINNED ) )
-		{
-			// not flexed and sw skinned = blue
-			color[0] = 0.0f; color[1] = 0.0f; color[2] = 1.0f;
-		}
-		else if( ( stripGroupFlags & STRIPGROUP_IS_FLEXED ) && 
-				 !( stripGroupFlags & STRIPGROUP_IS_HWSKINNED ) )
-		{
-			// flexed and sw skinned = red
-			color[0] = 1.0f; color[1] = 0.0f; color[2] = 0.0f;
-		}
-		else
-		{
-			Assert( 0 );
-		}
-
-	}
-	else if( glViewFlags & WRITEGLVIEW_SHOWFLEXED )
-	{
-		if( stripGroupFlags & STRIPGROUP_IS_FLEXED )
-		{
-			color[0] = 1.0f; color[1] = 0.0f; color[2] = 0.0f;
-		}
-		else
-		{
-			color[0] = 0.0f; color[1] = 1.0f; color[2] = 0.0f;
-		}
-	}
-	else if( glViewFlags & WRITEGLVIEW_SHOWSW )
-	{
-		if( stripGroupFlags & STRIPGROUP_IS_HWSKINNED )
-		{
-			color[0] = 0.0f; color[1] = 1.0f; color[2] = 0.0f;
-		}
-		else
-		{
-			color[0] = 1.0f; color[1] = 0.0f; color[2] = 0.0f;
-		}
-	}
-}
-
 void COptimizedModel::SetColorFromNumVertexBones( int numBones, Vector& color )
 {
 	Vector numBonesColor[5] = {
@@ -3073,361 +2880,6 @@ void COptimizedModel::SetColorFromNumVertexBones( int numBones, Vector& color )
 	};
 	Assert( numBones >= 0 && numBones <= 4 );
 	VectorCopy( numBonesColor[numBones], color );	
-}
-
-
-void COptimizedModel::DrawGLViewTriangle( FILE *fp, Vector& pos1, Vector& pos2, Vector& pos3,
-										 Vector& color1, Vector& color2, Vector& color3 )
-{
-	numGLViewTrangles++;
-	fprintf( fp, "3\n" );
-	fprintf( fp, "%f %f %f %f %f %f\n", pos1[0], pos1[1], pos1[2], color1[0], color1[1], color1[2] );
-	fprintf( fp, "%f %f %f %f %f %f\n", pos2[0], pos2[1], pos2[2], color2[0], color2[1], color2[2] );
-	fprintf( fp, "%f %f %f %f %f %f\n", pos3[0], pos3[1], pos3[2], color3[0], color3[1], color3[2] );
-}
-
-//-----------------------------------------------------------------------------
-// use index to test for degenerates. . isn't used for anything else.
-//-----------------------------------------------------------------------------
-
-void COptimizedModel::GLViewVert( FILE *fp, Vertex_t vert, int index, 
-	Vector& color, mstudiomodel_t *pStudioModel, mstudiomesh_t *pStudioMesh, 
-	bool showSubStrips, float shrinkFactor )
-{
-//	CheckVertBoneWeights( &vert, pStudioModel, pStudioMesh );
-	Assert( s_DrawMode != GLVIEWDRAW_NONE );
-	int id = s_ListID % 3;
-	s_LastThreeIndices[id] = index;
-	s_LastThreeVerts[id] = vert;
-	s_Shrunk[id] = false;
-	VectorCopy( GetOrigVertPosition( pStudioModel, pStudioMesh, &s_LastThreeVerts[id] ), s_LastThreePositions[id] );
-	if( s_DrawMode == GLVIEWDRAW_TRILIST )
-	{
-		// trilist
-		if( id == 2 )
-		{
-			ShrinkVerts( shrinkFactor );
-			DrawGLViewTriangle( fp,
-				s_LastThreePositions[0],
-				s_LastThreePositions[1],
-				s_LastThreePositions[2],
-				color, color, color );
-		}
-	}
-	else
-	{
-		// tristrip
-		if( s_ListID >= 2 )
-		{
-			// spit out the triangle with both facings. . doesn't matter if we
-			// get the facing right for glview
-			if( s_LastThreeIndices[0] == s_LastThreeIndices[1] ||
-				s_LastThreeIndices[1] == s_LastThreeIndices[2] ||
-				s_LastThreeIndices[0] == s_LastThreeIndices[2] )
-			{
-				// skip degenerate triangles
-				numGLViewHWDegenerates++;
-				if( showSubStrips )
-				{
-					RandomColor( color );
-				}
-			}
-			else if( !( s_ListID & 1 ) )
-			{
-				ShrinkVerts( shrinkFactor );
-				DrawGLViewTriangle( fp,
-					s_LastThreePositions[(id+0-2+3)%3],
-					s_LastThreePositions[(id+1-2+3)%3],
-					s_LastThreePositions[(id+2-2+3)%3],
-					color, color, color );
-			}
-			else
-			{
-				ShrinkVerts( shrinkFactor );
-				DrawGLViewTriangle( fp,
-					s_LastThreePositions[(id+2-2+3)%3],
-					s_LastThreePositions[(id+1-2+3)%3],
-					s_LastThreePositions[(id+0-2+3)%3],
-					color, color, color );
-			}
-		}
-	}
-
-	s_ListID++;
-}
-
-void COptimizedModel::GLViewDrawEnd( void )
-{
-	s_DrawMode = GLVIEWDRAW_NONE;
-}
-
-/*
-void COptimizedModel::DebugCrap( studiohdr_t *phdr )
-{
-	FileHeader_t *header = ( FileHeader_t * )m_FileBuffer->GetPointer( 0 );
-	for( int bodyPartID = 0; bodyPartID < header->numBodyParts; bodyPartID++ )
-	{
-		BodyPartHeader_t *bodyPart = header->pBodyPart( bodyPartID );
-		mstudiobodyparts_t *pStudioBodyPart = phdr->pBodypart( bodyPartID );
-		for( int modelID = 0; modelID < bodyPart->numModels; modelID++ )
-		{
-			ModelHeader_t *model = bodyPart->pModel( modelID );
-			mstudiomodel_t *pStudioModel = pStudioBodyPart->pModel( modelID );
-			for( int lodID = 0; lodID < model->numLODs; lodID++ )
-			{
-				char tmp[256];
-				sprintf( tmp, "crap.lod%d", lodID );
-				printf( "writing %s\n", tmp );
-				FILE *fp = fopen( tmp, "w" );
-				if( !fp )
-				{
-					printf( "can't write crap file %s\n", tmp );
-					return;
-				}
-				
-				ModelLODHeader_t *pLOD = model->pLOD( lodID );
-				for( int meshID = 0; meshID < pLOD->numMeshes; meshID++ )
-				{
-					MeshHeader_t *mesh = pLOD->pMesh( meshID );
-					mstudiomesh_t *pStudioMesh = pStudioModel->pMesh( meshID );
-					for( int stripGroupID = 0; stripGroupID < mesh->numStripGroups; stripGroupID++ )
-					{
-						StripGroupHeader_t *pStripGroup = mesh->pStripGroup( stripGroupID );
-						for( int stripID = 0; stripID < pStripGroup->numStrips; stripID++ )
-						{
-							StripHeader_t *pStrip = pStripGroup->pStrip( stripID );
-							for( int indexID = 0; indexID < pStrip->numIndices; indexID++ )
-							{
-								int id = *pStripGroup->pIndex( indexID + pStrip->indexOffset );
-								Vertex_t& vert = *pStripGroup->pVertex( id );
-								Vector& vertPos = GetOrigVertPosition( pStudioModel, pStudioMesh, &vert );
-								fprintf( fp, "mesh: %04d origvertid: %04d pos: %0.2f %0.2f %0.2f ", meshID, vert.origMeshVertID, vertPos[0], vertPos[1], vertPos[2] );
-								int i;
-								for( i = 0; i < vert.numBones; i++ )
-								{
-									float boneWeight;
-									boneWeight = GetOrigVertBoneWeightValue( pStudioModel, pStudioMesh, &vert, i );
-									int boneID;
-									boneID = GetOrigVertBoneIndex( pStudioModel, pStudioMesh, &vert, i );
-									fprintf( fp, "bone: %d %0.1f ", boneID, boneWeight );
-								}
-								fprintf( fp, "\n" );
-							}
-						}
-					}
-				}
-				fclose( fp );
-			}
-		}
-	}
-}
-*/
-
-
-void COptimizedModel::WriteGLViewFile( studiohdr_t *phdr, const char *pFileName, unsigned int flags, float shrinkFactor )
-{
-	Vector color;
-	RandomColor( color );
-	FileHeader_t *header = ( FileHeader_t * )m_FileBuffer->GetPointer( 0 );
-	for( int bodyPartID = 0; bodyPartID < header->numBodyParts; bodyPartID++ )
-	{
-		BodyPartHeader_t *bodyPart = header->pBodyPart( bodyPartID );
-		mstudiobodyparts_t *pStudioBodyPart = phdr->pBodypart( bodyPartID );
-		for( int modelID = 0; modelID < bodyPart->numModels; modelID++ )
-		{
-			ModelHeader_t *model = bodyPart->pModel( modelID );
-			mstudiomodel_t *pStudioModel = pStudioBodyPart->pModel( modelID );
-			for( int lodID = 0; lodID < model->numLODs; lodID++ )
-			{
-				char tmp[256];
-				sprintf( tmp, "%s.lod%d", pFileName, lodID );
-				printf( "writing %s\n", tmp );
-				CPlainAutoPtr< CP4File > spFile( g_p4factory->AccessFile( tmp ) );
-				spFile->Edit();
-				FILE *fp = fopen( tmp, "w" );
-				if( !fp )
-				{
-					printf( "can't write glview file %s\n", tmp );
-					return;
-				}
-
-/*
-				// write out tangent space vectors
-				int vertID;
-				for( vertID = 0; vertID < pStudioModel->numvertices; vertID++ )
-				{
-					const Vector &pos = *pStudioModel->pVertex( vertID );
-					const Vector &norm = *pStudioModel->pNormal( vertID );
-					const Vector4D &sVect = *pStudioModel->pTangentS( vertID );
-					Vector tmpVect;
-					tmpVect = pos + norm * .15f;
-					fprintf( fp, "2\n" );
-					fprintf( fp, "%f %f %f 0.0 0.0 1.0\n", pos[0], pos[1], pos[2] );
-					fprintf( fp, "%f %f %f 0.0 0.0 1.0\n", tmpVect[0], tmpVect[1], tmpVect[2] );
-
-					Vector tmpSVect( sVect[0], sVect[1], sVect[2] );
-					tmpVect = pos + tmpSVect * .15f;
-					fprintf( fp, "2\n" );
-					fprintf( fp, "%f %f %f 1.0 0.0 0.0\n", pos[0], pos[1], pos[2] );
-					fprintf( fp, "%f %f %f 1.0 0.0 0.0\n", tmpVect[0], tmpVect[1], tmpVect[2] );
-
-					Vector tmpTVect;
-					CrossProduct( norm, tmpSVect, tmpTVect );
-					tmpTVect *= sVect[3];
-					tmpVect = pos + tmpTVect * .15f;
-
-					fprintf( fp, "2\n" );
-					fprintf( fp, "%f %f %f 0.0 1.0 0.0\n", pos[0], pos[1], pos[2] );
-					fprintf( fp, "%f %f %f 0.0 1.0 0.0\n", tmpVect[0], tmpVect[1], tmpVect[2] );
-
-				}
-				continue;
-				*/
-  
-				ModelLODHeader_t *pLOD = model->pLOD( lodID );
-				for( int meshID = 0; meshID < pLOD->numMeshes; meshID++ )
-				{
-					MeshHeader_t *mesh = pLOD->pMesh( meshID );
-					mstudiomesh_t *pStudioMesh = pStudioModel->pMesh( meshID );
-					if( flags & WRITEGLVIEW_SHOWMESH )
-					{
-						RandomColor( color );
-					}
-					if( flags & WRITEGLVIEW_SHOWMESHPROPS )
-					{
-						SetMeshPropsColor( mesh->flags, color );
-					}
-					for( int stripGroupID = 0; stripGroupID < mesh->numStripGroups; stripGroupID++ )
-					{
-						if( flags & WRITEGLVIEW_SHOWSTRIPGROUP )
-						{
-							RandomColor( color );
-						}
-						StripGroupHeader_t *pStripGroup = mesh->pStripGroup( stripGroupID );
-						
-						SetFlexedAndSkinColor( flags, pStripGroup->flags, color );	
-						for( int stripID = 0; stripID < pStripGroup->numStrips; stripID++ )
-						{
-							StripHeader_t *pStrip = pStripGroup->pStrip( stripID );
-							if( flags & WRITEGLVIEW_SHOWSTRIP )
-							{
-								RandomColor( color );
-							}
-							
-							if( flags & WRITEGLVIEW_SHOWSTRIPNUMBONES )
-							{
-								switch (pStrip->numBones)
-								{
-								case 0:
-								case 1:
-									color.Init( 0, 0, 255 );
-									break;
-									
-								case 2:
-									color.Init( 0, 255, 0 );
-									break;
-									
-								case 3:
-									color.Init( 255, 255, 0 );
-									break;
-									
-								case 4:
-									color.Init( 255, 0, 0 );
-									break;
-								}
-							}
-							
-							GLViewDrawBegin( ( pStrip->flags & STRIP_IS_TRILIST ) ? GLVIEWDRAW_TRILIST : GLVIEWDRAW_TRISTRIP );
-							for( int indexID = 0; indexID < pStrip->numIndices; indexID++ )
-							{
-								int id = *pStripGroup->pIndex( indexID + pStrip->indexOffset );
-								Vertex_t& vert = *pStripGroup->pVertex( id );
-								
-								if( flags & WRITEGLVIEW_SHOWVERTNUMBONES )
-								{
-									switch (vert.numBones)
-									{
-									case 0:
-									case 1:
-										color.Init( 0, 0, 255 );
-										break;
-										
-									case 2:
-										color.Init( 0, 255, 0 );
-										break;
-										
-									case 3:
-										color.Init( 255, 255, 0 );
-										break;
-										
-									case 4:
-										color.Init( 255, 0, 0 );
-										break;
-									}
-								}
-								
-								GLViewVert( fp, vert, id, color, pStudioModel, pStudioMesh, 
-									( flags & WRITEGLVIEW_SHOWSUBSTRIP ) ? true : false, shrinkFactor );
-							}
-							GLViewDrawEnd();
-						}
-					}
-				}
-				fclose( fp );
-				spFile->Add();
-			}
-		}
-	}
-}
-
-
-//-----------------------------------------------------------------------------
-// Write out all GL View files
-//-----------------------------------------------------------------------------
-
-void COptimizedModel::WriteGLViewFiles( studiohdr_t *pHdr, char const* glViewFileName )
-{
-	if( !g_bDumpGLViewFiles )
-		return;
-
-	char tmpFileName[128];
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".mesh" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWMESH, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".stripgroup" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSTRIPGROUP, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".strip" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSTRIP, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".substrip" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSUBSTRIP, .97f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".flexed" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWFLEXED, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".sw" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSW, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".flexedandsw" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSW | WRITEGLVIEW_SHOWFLEXED, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".meshprops" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWMESHPROPS, .8f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".vertnumbones" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWVERTNUMBONES, 1.0f );
-	strcpy( tmpFileName, glViewFileName );
-	strcat( tmpFileName, ".stripnumbones" );
-	WriteGLViewFile( pHdr, tmpFileName, WRITEGLVIEW_SHOWSTRIPNUMBONES, 1.0f );
-}
-
-
-void COptimizedModel::GLViewDrawBegin( int mode )
-{
-	s_DrawMode = mode;
-	s_ListID = 0;
 }
 
 void COptimizedModel::ShrinkVerts( float shrinkFactor )
@@ -3947,7 +3399,6 @@ void WriteOptimizedFiles( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts )
 {
 	char		filename[MAX_PATH];
 	char		tmpFileName[MAX_PATH];
-	char		glViewFilename[MAX_PATH];
 	
 	ValidateLODReplacements( phdr );
 	
@@ -3969,8 +3420,6 @@ void WriteOptimizedFiles( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts )
 
 	V_strcpy_safe( tmpFileName, filename );
 	V_strcat_safe( tmpFileName, ".sw.vtx" );
-	V_strcpy_safe( glViewFilename, filename );
-	V_strcat_safe( glViewFilename, ".sw.glview" );
 	bool bForceSoftwareSkinning = phdr->numbones > 0 && !g_staticprop;
 	s_OptimizedModel.OptimizeFromStudioHdr( phdr, pSrcBodyParts,
 											512,	//vert cache size FIXME: figure out the correct size for L1
@@ -3980,12 +3429,10 @@ void WriteOptimizedFiles( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts )
 											3,		// bones/vert
 											3*3,		// bones/tri
 											512,	// bones/strip
-											tmpFileName, glViewFilename );
+											tmpFileName );
 
 	V_strcpy_safe( tmpFileName, filename );
 	V_strcat_safe( tmpFileName, ".dx80.vtx" );
-	V_strcpy_safe( glViewFilename, filename );
-	V_strcat_safe( glViewFilename, ".dx80.glview" );
 	s_OptimizedModel.OptimizeFromStudioHdr( phdr, pSrcBodyParts,
 											24 /* vert cache size (real size, not effective!)*/, 
 											false, /* doesn't use fixed function */
@@ -3994,12 +3441,10 @@ void WriteOptimizedFiles( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts )
 											3  /* bones/vert */, 
 											9  /* bones/tri */, 
 											16  /* bones/strip */,
-											tmpFileName, glViewFilename );
+											tmpFileName );
 
 	V_strcpy_safe( tmpFileName, filename );
 	V_strcat_safe( tmpFileName, ".dx90.vtx" );
-	V_strcpy_safe( glViewFilename, filename );
-	V_strcat_safe( glViewFilename, ".dx90.glview" );
 	s_OptimizedModel.OptimizeFromStudioHdr( phdr, pSrcBodyParts,
 											24 /* vert cache size (real size, not effective!)*/, 
 											false, /* doesn't use fixed function */
@@ -4008,7 +3453,7 @@ void WriteOptimizedFiles( studiohdr_t *phdr, s_bodypart_t *pSrcBodyParts )
 											3  /* bones/vert */, 
 											9  /* bones/tri */, 
 											53  /* bones/strip */,
-											tmpFileName, glViewFilename );
+											tmpFileName );
 
 	s_StringTable.Purge();
 }

@@ -87,7 +87,6 @@
 #include "steam/steam_gameserver.h"
 #endif
 #include "tier3/tier3.h"
-#include "serverbenchmark_base.h"
 #include "querycache.h"
 
 
@@ -1005,8 +1004,6 @@ bool CServerGameDLL::LevelInit( const char *pMapName, char const *pMapEntities, 
 		CMapLoadEntityFilter filter;
 		MapEntity_ParseAllEntities( pMapEntities, &filter );
 
-		g_pServerBenchmark->StartBenchmark();
-
 		// Now call the mod specific parse
 		LevelInit_ParseAllEntities( pMapEntities );
 	}
@@ -1196,7 +1193,6 @@ void CServerGameDLL::GameFrame( bool simulating )
 	gamestatsuploader->UpdateConnection();
 
 	UpdateQueryCache();
-	g_pServerBenchmark->UpdateBenchmark();
 
 	Physics_RunThinkFunctions( simulating );
 	
@@ -1332,9 +1328,6 @@ void CServerGameDLL::LevelShutdown( void )
 
 	steamgameserverapicontext->Clear();
 #endif
-
-	g_pServerBenchmark->EndBenchmark();
-
 	MDLCACHE_CRITICAL_SECTION();
 	IGameSystem::LevelShutdownPreEntityAllSystems();
 

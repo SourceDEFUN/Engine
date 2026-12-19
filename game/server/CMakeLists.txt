@@ -286,7 +286,6 @@ target_sources(server PRIVATE
         scriptedtarget.cpp
         sendproxy.cpp
         ../shared/sequence_Transitioner.cpp
-        ../server/serverbenchmark_base.cpp
         ServerNetworkProperty.cpp
         shadowcontrol.cpp
         ../shared/simtimer.cpp

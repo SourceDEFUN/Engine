@@ -34,7 +34,6 @@
 #include "utlbuffer.h"
 #include "vtf/vtf.h"
 #include "bitmap/imageformat.h"
-#include "cbenchmark.h"
 #include "r_decal.h"
 #include "ivideomode.h"
 #include "tier0/icommandline.h"

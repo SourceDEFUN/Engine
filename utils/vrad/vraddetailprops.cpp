@@ -26,54 +26,6 @@ bool LoadStudioModel( char const* pModelName, CUtlBuffer& buf );
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Writes a glview text file containing the collision surface in question
-// Input  : *pCollide - 
-//			*pFilename - 
-//-----------------------------------------------------------------------------
-void DumpRayToGlView( Ray_t const& ray, float dist, Vector* pColor, const char *pFilename )
-{
-	Vector dir =  ray.m_Delta;
-	float len = VectorNormalize(dir);
-	if (len < 1e-3)
-		return;
-
-	Vector up( 0, 0, 1 );
-	Vector crossDir;
-	if (fabs(DotProduct(up, dir)) - 1.0f < -1e-3 )
-	{
-		CrossProduct( dir, up, crossDir );
-		VectorNormalize(crossDir);
-	}
-	else
-	{
-		up.Init( 0, 1, 0 );
-		CrossProduct( dir, up, crossDir );
-		VectorNormalize(crossDir);
-	}
-
-	Vector end;
-	Vector start1, start2;
-	VectorMA( ray.m_Start, dist, ray.m_Delta, end );
-	VectorMA( ray.m_Start, -2, crossDir, start1 );
-	VectorMA( ray.m_Start, 2, crossDir, start2 );
-
-	FileHandle_t fp = g_pFileSystem->Open( pFilename, "a" );
-	int vert = 0;
-	CmdLib_FPrintf( fp, "3\n" );
-	CmdLib_FPrintf( fp, "%6.3f %6.3f %6.3f %.2f %.2f %.2f\n", start1.x, start1.y, start1.z,
-		pColor->x, pColor->y, pColor->z );
-	vert++;
-	CmdLib_FPrintf( fp, "%6.3f %6.3f %6.3f %.2f %.2f %.2f\n", start2.x, start2.y, start2.z,
-		pColor->x, pColor->y, pColor->z );
-	vert++;
-	CmdLib_FPrintf( fp, "%6.3f %6.3f %6.3f %.2f %.2f %.2f\n", end.x, end.y, end.z,
-		pColor->x, pColor->y, pColor->z );
-	vert++;
-	g_pFileSystem->Close( fp );
-}
-
-
-//-----------------------------------------------------------------------------
 // This puppy is used to construct the game lumps
 //-----------------------------------------------------------------------------
 static CUtlVector<DetailPropLightstylesLump_t>	s_DetailPropLightStyleLumpLDR;
@@ -641,8 +593,6 @@ static void ComputeAmbientLightingAtPoint( int iThread, const Vector &origin, Ve
 
 		// Now that we've got a ray, see what surface we've hit
 		CalcRayAmbientLighting( iThread, origin, upend, tanTheta, color );
-
-//		DumpRayToGlView( ray, surfEnum.m_HitFrac, &color[0], "test.out" );
 	}
 
 	for ( j = 0; j < MAX_LIGHTSTYLES; ++j)

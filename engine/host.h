@@ -163,7 +163,6 @@ extern int	host_currentframetick;
 extern ConVar vcr_verbose;
 
 // Set by the game DLL to tell us to do the same timing tricks as timedemo.
-extern bool g_bDedicatedServerBenchmarkMode;
 
 extern uint GetSteamAppID();
 extern EUniverse GetSteamUniverse();

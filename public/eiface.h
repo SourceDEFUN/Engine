@@ -382,10 +382,6 @@ public:
 	// Returns true if this client has been fully authenticated by Steam
 	virtual bool IsClientFullyAuthenticated( edict_t *pEdict ) = 0;
 
-	// This makes the host run 1 tick per frame instead of checking the system timer to see how many ticks to run in a certain frame.
-	// i.e. it does the same thing timedemo does.
-	virtual void SetDedicatedServerBenchmarkMode( bool bBenchmarkMode ) = 0;
-
 	// Methods to set/get a gamestats data container so client & server running in same process can send combined data
 	virtual void SetGamestatsData( CGamestatsData *pGamestatsData ) = 0;
 	virtual CGamestatsData *GetGamestatsData() = 0;

@@ -320,7 +320,6 @@ target_sources(client PRIVATE
 		particles_simple.cpp
 		particlesphererenderer.cpp
 		../shared/particlesystemquery.cpp
-		perfvisualbenchmark.cpp
 		physics.cpp
 		physics_main_client.cpp
 		../shared/physics_main_shared.cpp

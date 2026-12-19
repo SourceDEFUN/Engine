@@ -13,7 +13,6 @@ add_library(engine SHARED
 		tmessage.cpp
 		baseclient.cpp
 		baseclientstate.cpp
-		cbenchmark.cpp
 		console.cpp
 		render_pch.cpp
 		decals.cpp

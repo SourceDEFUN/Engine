@@ -804,53 +804,6 @@ void UpdateMaterialSystemConfig( void )
 
 
 //-----------------------------------------------------------------------------
-// Purpose: Sets all the relevant keyvalue data to be uploaded as part of the benchmark data
-// Input  : *dataToUpload - keyvalue set that will be uploaded
-//-----------------------------------------------------------------------------
-// Secton TODO: Remove!
-void GetMaterialSystemConfigForBenchmarkUpload(KeyValues *dataToUpload)
-{
-#if !defined(SWDS)
-	// hardware info
-	MaterialAdapterInfo_t driverInfo;
-	materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), driverInfo );
-
-	dataToUpload->SetInt( "vendorID", driverInfo.m_VendorID );
-	dataToUpload->SetInt( "deviceID", driverInfo.m_DeviceID );
-	dataToUpload->SetInt( "ram", /*GetRam()*/ 0 );
-
-	const CPUInformation& pi = *GetCPUInformation();
-	double fFrequency = pi.m_Speed / 1000000.0;
-	dataToUpload->SetInt( "cpu_speed", (int)fFrequency );
-	dataToUpload->SetString( "cpu", pi.m_szProcessorID );
-
-	// material system settings
-	dataToUpload->SetInt( "width", g_pMaterialSystemConfig->m_VideoMode.m_Width );
-	dataToUpload->SetInt( "height", g_pMaterialSystemConfig->m_VideoMode.m_Height );
-	dataToUpload->SetInt( "AASamples", g_pMaterialSystemConfig->m_nAASamples );
-	dataToUpload->SetInt( "AAQuality", g_pMaterialSystemConfig->m_nAAQuality );
-	dataToUpload->SetInt( "AnisoLevel", g_pMaterialSystemConfig->m_nForceAnisotropicLevel );
-	dataToUpload->SetInt( "SkipMipLevels", g_pMaterialSystemConfig->skipMipLevels );
-	dataToUpload->SetInt( "DXLevel", g_pMaterialSystemConfig->dxSupportLevel );
-	dataToUpload->SetInt( "ShadowDepthTexture", g_pMaterialSystemConfig->ShadowDepthTexture() );
-	dataToUpload->SetInt( "MotionBlur", g_pMaterialSystemConfig->MotionBlur() );
-	dataToUpload->SetInt( "Windowed", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_WINDOWED) ? 1 : 0 );
-	dataToUpload->SetInt( "Trilinear", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_FORCE_TRILINEAR) ? 1 : 0 );
-	dataToUpload->SetInt( "ForceHWSync", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_FORCE_HWSYNC) ? 1 : 0 );
-	dataToUpload->SetInt( "NoWaitForVSync", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_NO_WAIT_FOR_VSYNC) ? 1 : 0 );
-	dataToUpload->SetInt( "DisableSpecular", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_SPECULAR) ? 1 : 0 );
-	dataToUpload->SetInt( "DisableBumpmapping", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_DISABLE_BUMPMAP) ? 1 : 0 );
-	dataToUpload->SetInt( "EnableParallaxMapping", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_ENABLE_PARALLAX_MAPPING) ? 1 : 0 );
-	dataToUpload->SetInt( "ZPrefill", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_USE_Z_PREFILL) ? 1 : 0 );
-	dataToUpload->SetInt( "ReduceFillRate", (g_pMaterialSystemConfig->m_Flags & MATSYS_VIDCFG_FLAGS_REDUCE_FILLRATE) ? 1 : 0 );
-	dataToUpload->SetInt( "RenderToTextureShadows", r_shadowrendertotexture.GetInt() ? 1 : 0 );
-	dataToUpload->SetInt( "FlashlightDepthTexture", r_flashlightdepthtexture.GetInt() ? 1 : 0 );
-	dataToUpload->SetInt( "RealtimeWaterReflection", r_waterforceexpensive.GetInt() ? 1 : 0 );
-	dataToUpload->SetInt( "WaterReflectEntities", r_waterforcereflectentities.GetInt() ? 1 : 0 );
-#endif
-}
-
-//-----------------------------------------------------------------------------
 // Purpose: Dumps the specified config info to the console
 //-----------------------------------------------------------------------------
 void PrintMaterialSystemConfig( const MaterialSystem_Config_t &config )
@@ -1453,13 +1406,6 @@ void InitMaterialSystem( void )
 
 #ifndef SWDS
 	DispInfo_InitMaterialSystem();
-#endif
-
-#ifdef BENCHMARK
-	if ( g_pMaterialSystemHardwareConfig->GetDXSupportLevel() < 80 )
-	{
-		Error( "dx6 and dx7 hardware not supported by this benchmark!" );
-	}
 #endif
 }
 

@@ -94,7 +94,6 @@ $Project "engine"
 
 		$File	"baseclient.cpp"				\
 				"baseclientstate.cpp"			\
-				"cbenchmark.cpp"				\
 				"cdll_engine_int.cpp" [!$DEDICATED]			\
 				"cl_main.cpp"		[!$DEDICATED]			\
 				"cl_demo.cpp"		[!$DEDICATED]			\
@@ -568,7 +567,6 @@ $Project "engine"
 		$File	"baseserver.h"
 		$File	"bitbuf_errorhandler.h"
 		$File	"$SRCDIR\public\bsptreedata.h"
-		$File	"cbenchmark.h"
 		$File	"ccs.h"
 		$File	"cdll_engine_int.h"
 		$File	"cl_check_process.h"

@@ -290,16 +290,6 @@ static CPhysCollide* GetCollisionModel( char const* pModelName )
 		Warning("Bad geometry on \"%s\"!\n", pModelName );
 	}
 
-	// Debugging
-	if (g_DumpStaticProps)
-	{
-		static int propNum = 0;
-		char tmp[128];
-		sprintf( tmp, "staticprop%03d.txt", propNum );
-		DumpCollideToGlView( lookup.m_pCollide, tmp );
-		++propNum;
-	}
-
 	FreeCurrentModelVertexes();
 
 	// Insert into cache...

@@ -982,12 +982,6 @@ CreateInterfaceFn g_GameSystemFactory = GameFactory;
 //-----------------------------------------------------------------------------
 int Sys_InitGame( CreateInterfaceFn appSystemFactory, const char* pBaseDir, void *pwnd, int bIsDedicated )
 {
-#ifdef BENCHMARK
-	if ( bIsDedicated )
-	{
-		Error( "Dedicated server isn't supported by this benchmark!" );
-	}
-#endif
 
 	extern void InitMathlib( void );
 	InitMathlib();

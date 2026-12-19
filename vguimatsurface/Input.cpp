@@ -276,11 +276,7 @@ chainWndProc:
 //-----------------------------------------------------------------------------
 void EnableInput( bool bEnable )
 {
-#if 0 // #ifdef BENCHMARK
-	s_bInputEnabled = false;
-#else
 	s_bInputEnabled = bEnable;
-#endif
 }
 
 

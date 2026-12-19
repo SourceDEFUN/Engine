@@ -30,7 +30,6 @@
 #include "tier1/utlbuffer.h"
 #include "vtf/vtf.h"
 #include "bitmap/imageformat.h"
-#include "cbenchmark.h"
 #include "ivideomode.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "../utils/common/bsplib.h"

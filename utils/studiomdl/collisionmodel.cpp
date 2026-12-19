@@ -1640,59 +1640,6 @@ int ProcessJointedModel( CJointedModel &joints )
 }
 
 
-#if 0
-// debug visualization code - use this to dump out intermediate geometry files for visualization in glview.exe
-void DumpToGLView( char const *pName, s_source_t *pmodel, Vector *worldVerts, int *used )
-{
-	int i;
-
-	for ( i = 0; i < pmodel->numvertices; i++ )
-		used[i] = -1;
-
-	FILE *fp = fopen( pName, "w" );
-	
-	// dump the model to a glview file
-	for ( i = 0; i < pmodel->nummeshes; i++ )
-	{
-		s_mesh_t *pmesh = pmodel->mesh + pmodel->meshindex[i];
-		for ( int j = 0; j < pmesh->numfaces; j++ )
-		{
-			s_face_t *face = pmodel->face + pmesh->faceoffset + j;
-			s_face_t globalFace;
-			GlobalFace( &globalFace, pmesh, face );
-
-			fprintf( fp, "3\n" );
-			fprintf( fp, "%6.3f %6.3f %6.3f 0 1 0\n", worldVerts[globalFace.b].x, worldVerts[globalFace.b].y, worldVerts[globalFace.b].z );
-			fprintf( fp, "%6.3f %6.3f %6.3f 1 0 0\n", worldVerts[globalFace.a].x, worldVerts[globalFace.a].y, worldVerts[globalFace.a].z );
-			fprintf( fp, "%6.3f %6.3f %6.3f 0 0 1\n", worldVerts[globalFace.c].x, worldVerts[globalFace.c].y, worldVerts[globalFace.c].z );
-			used[globalFace.a] = 0;
-			used[globalFace.b] = 0;
-			used[globalFace.c] = 0;
-		}
-	}
-
-	// dump a triangle expanded around each vert to the file (to show degenerate tris' verts).
-	for ( i = 0; i < pmodel->numvertices; i++ )
-	{
-		if ( used[i] < 0 )
-			continue;
-
-		fprintf( fp, "3\n" );
-		Vector vert;
-		vert = worldVerts[i] + Vector(0,0,5);
-		fprintf( fp, "%6.3f %6.3f %6.3f 1 0 0\n", vert.x, vert.y, vert.z );
-		vert = worldVerts[i] + Vector(5,0,-5);
-		fprintf( fp, "%6.3f %6.3f %6.3f 0 1 0\n", vert.x, vert.y, vert.z );
-		vert = worldVerts[i] + Vector(-5,0,-5);
-		fprintf( fp, "%6.3f %6.3f %6.3f 0 0 1\n", vert.x, vert.y, vert.z );
-
-	}
-
-	fclose( fp );
-}
-#endif
-
-
 int ProcessSingleBody( CJointedModel &joints )
 {
 	s_source_t *pmodel = joints.m_pModel;
