@@ -402,7 +402,6 @@ CON_COMMAND( grab_window, "grab/ungrab window." )
 		if ( bGrab != ( SDL_GetWindowMouseGrab( pWindow ) && SDL_GetWindowKeyboardGrab( pWindow ) ) )
 		{
 			SDL_SetWindowMouseGrab( pWindow, bGrab );
-			SDL_SetWindowKeyboardGrab( pWindow, bGrab );
 
 			// force non-fullscreen windows to the foreground if grabbed, so you can't
 			//  get your mouse locked to something in the background.
@@ -870,7 +869,6 @@ void CSDLMgr::OnFrameRendered()
 		}
 
 		SDL_SetWindowMouseGrab( m_Window, bWindowGrab );
-		SDL_SetWindowKeyboardGrab( m_Window, bWindowGrab );
 		SDL_SetWindowRelativeMouseMode( m_Window, bRelativeMouseMode );
 		
 		if (m_bCursorVisible) SDL_ShowCursor();
@@ -1443,8 +1441,7 @@ void CSDLMgr::DecWindowRefCount()
 	if ( !m_nWindowRefCount )
 	{
 		SDL_SetWindowFullscreen  (m_Window, false);  // just in case.
-		SDL_SetWindowMouseGrab   (m_Window, false);  // just in case.
-		SDL_SetWindowKeyboardGrab(m_Window, false);  // just in case.
+		SDL_SetWindowMouseGrab   (m_Window, false);
 		SDL_DestroyWindow(m_Window);
 		m_Window = NULL;
 		SetAssertDialogParent( NULL );
