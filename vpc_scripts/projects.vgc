@@ -48,26 +48,6 @@ $Project "bspzip"
 	"utils\bspzip\bspzip.vpc" [$WIN32]
 }
 
-$Project "bugreporter"
-{
-//	"utils\bugreporter\bugreporter.vpc" [$WIN32]
-}
-
-$Project "bugreporter_public"
-{
-//	"utils\bugreporter_public\bugreporter_public.vpc" [$WINDOWS||$POSIX]
-}
-
-$Project "bugreporter_text"
-{
-//	"utils\bugreporter_text\bugreporter_text.vpc" [$WIN32]
-}
-
-$Project "bugreporter_filequeue"
-{
-//	"utils\bugreporter_filequeue\bugreporter_filequeue.vpc" [$WINDOWS||$POSIX]
-}
-
 $Project "bzip2"
 {
 	"utils\bzip2\bzip2.vpc" [$WINDOWS||$X360||$POSIX]
@@ -317,11 +297,6 @@ $Project "gcsdk_gc"
 $Project "genrandomvectors"
 {
 	"utils\genrandomvectors\genrandomvectors.vpc" [$WIN32]
-}
-
-$Project "getbugs"
-{
-	"utils\getbugs\getbugs.vpc" [$WIN32]
 }
 
 $Project "glview"

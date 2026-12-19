@@ -34,7 +34,6 @@
 #include "vgui_DebugSystemPanel.h"
 
 #include "cl_demoactionmanager.h"
-#include "enginebugreporter.h"
 #include "engineperftools.h"
 #include "icolorcorrectiontools.h"
 #include "tier0/icommandline.h"

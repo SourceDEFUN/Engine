@@ -311,7 +311,6 @@ else()
 			replaydemoplayer.cpp
 			Session.cpp
 			sys_mainwind.cpp
-			# bugreporter.cpp
 			download.cpp
 			host_saverestore.cpp
 			lightcache.cpp

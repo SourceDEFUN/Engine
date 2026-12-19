@@ -58,7 +58,6 @@
 #include "saverestore_filesystem.h"
 #include "tier1/callqueue.h"
 #include "vstdlib/jobthread.h"
-#include "enginebugreporter.h"
 #include "tier1/memstack.h"
 #include "vstdlib/jobthread.h"
 
