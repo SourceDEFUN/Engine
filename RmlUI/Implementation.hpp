@@ -5,10 +5,6 @@
 #include "appframework/ilaunchermgr.h"
 #endif
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-#include "togl/rendermechanism.h"
-#endif
-
 #include "rocketui/rocketui.h"
 #include "tier3/tier3.h"
 #include "shaderapi/IShaderDevice.h"

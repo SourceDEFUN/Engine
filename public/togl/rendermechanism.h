@@ -22,50 +22,12 @@
 //  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 //  THE SOFTWARE.
 //
+#pragma once
 
-#ifndef RENDERMECHANISM_H
-#define RENDERMECHANISM_H
+#include <d3d9.h>
+// #include <d3dx9.h>
+typedef HWND VD3DHWND;
 
-#ifdef DX_TO_GL_ABSTRACTION
-
-#undef PROTECTED_THINGS_ENABLE
-
-#include <SDL3/SDL_opengl.h>
-#include "tier0/basetypes.h"
-#include "tier0/platform.h"
-
-#include "togl/linuxwin/glmdebug.h"
-#include "togl/linuxwin/glbase.h"
-#include "togl/linuxwin/glentrypoints.h"
-#include "togl/linuxwin/glmdisplay.h"
-#include "togl/linuxwin/glmdisplaydb.h"
-#include "togl/linuxwin/glmgrbasics.h"
-#include "togl/linuxwin/glmgrext.h"
-#include "togl/linuxwin/cglmbuffer.h"
-#include "togl/linuxwin/cglmtex.h"
-#include "togl/linuxwin/cglmfbo.h"
-#include "togl/linuxwin/cglmprogram.h"
-#include "togl/linuxwin/cglmquery.h"
-#include "togl/linuxwin/glmgr.h"
-#include "togl/linuxwin/dxabstract_types.h"
-#include "togl/linuxwin/dxabstract.h"
-
-#else
-	//USE_ACTUAL_DX
-	#ifdef WIN32
-		#include <windows.h>
-		#include "../../dx9sdk/include/d3d9.h"
-		#include "../../dx9sdk/include/d3dx9.h"
-		typedef HWND VD3DHWND;
-	#elif defined ( DXVK )
-		#include <d3d9.h>
-		// #include <d3dx9.h>
-		typedef HWND VD3DHWND;
-	#endif
-
-	#define	GLMPRINTF(args)	
-	#define	GLMPRINTSTR(args)
-	#define	GLMPRINTTEXT(args)
-#endif // defined(DX_TO_GL_ABSTRACTION)
-
-#endif // RENDERMECHANISM_H
+#define	GLMPRINTF(args)	
+#define	GLMPRINTSTR(args)
+#define	GLMPRINTTEXT(args)

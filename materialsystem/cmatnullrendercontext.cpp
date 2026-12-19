@@ -819,10 +819,6 @@ public:
 	virtual void EnableNonInteractiveMode( MaterialNonInteractiveMode_t mode ) {}
 	virtual void RefreshFrontBufferNonInteractive() {}
 
-#ifdef DX_TO_GL_ABSTRACTION
-	void									DoStartupShaderPreloading( void ) {};
-#endif
-
 	void									TextureManagerUpdate( void ) { }
 
 	int m_WidthBackBuffer, m_HeightBackBuffer;

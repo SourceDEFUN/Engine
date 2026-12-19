@@ -15,7 +15,7 @@
 
 #endif
 
-#if defined( WIN32 ) && !defined( DX_TO_GL_ABSTRACTION )
+#if defined( WIN32 )
 #include "winlite.h"
 #include "xbox/xboxstubs.h"
 #endif
@@ -1378,7 +1378,7 @@ void *CGame::GetMainWindow( void )
 
 void *CGame::GetMainDeviceWindow( void )
 {
-#if (defined( DX_TO_GL_ABSTRACTION ) || defined( DXVK )) && defined( USE_SDL )
+#if defined( DXVK ) && defined( USE_SDL )
 	return (void*)m_pSDLWindow;
 #else
 	return (void*)m_hWindow;

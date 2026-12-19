@@ -502,11 +502,6 @@ void RocketUIImpl::RenderHUDFrame()
 
     m_ctxCurrent = m_ctxHud;
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-    m_pDevice->SaveGLState();
-    RocketRender::m_Instance.PrepareGLState();
-#endif
-
     //CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
     //ShaderStencilState_t state;
 
@@ -538,10 +533,6 @@ void RocketUIImpl::RenderHUDFrame()
     //pRenderContext->SetStencilState( state );
 //
     //FinishDrawing();
-
-#if defined ( DX_TO_GL_ABSTRACTION )
-    m_pDevice->RestoreGLState();
-#endif
 }
 
 void RocketUIImpl::RenderMenuFrame()
@@ -551,19 +542,10 @@ void RocketUIImpl::RenderMenuFrame()
 
     m_ctxCurrent = m_ctxMenu;
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-    m_pDevice->SaveGLState();
-    RocketRender::m_Instance.PrepareGLState();
-#endif
-
     //TODO: don't update here. update only after input or new elements
     //m_ctxMenu->Update();
 
     m_ctxMenu->Render();
-
-#if defined ( DX_TO_GL_ABSTRACTION )
-    m_pDevice->RestoreGLState();
-#endif
 }
 
 bool RocketUIImpl::ReloadDocuments()

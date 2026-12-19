@@ -374,9 +374,6 @@ void CShaderShadowDX8::Init( )
 		m_ShadowState.m_SamplerState[i].m_TextureEnable = false;
 		m_ShadowState.m_SamplerState[i].m_SRGBReadEnable = false;
 		m_ShadowState.m_SamplerState[i].m_Fetch4Enable = false;
-#ifdef DX_TO_GL_ABSTRACTION
-		m_ShadowState.m_SamplerState[i].m_ShadowFilterEnable = false;
-#endif
 		// A *real* measure if the texture stage is being used.
 		// we sometimes have to set the shadow state to not mirror this.
 		m_SamplerState[i].m_TextureEnable = false;
@@ -879,13 +876,6 @@ void CShaderShadowDX8::EnableSRGBRead( Sampler_t sampler, bool bEnable )
 
 void CShaderShadowDX8::SetShadowDepthFiltering( Sampler_t stage )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	if ( stage < m_pHardwareConfig->GetSamplerCount() )
-	{
-		m_ShadowState.m_SamplerState[stage].m_ShadowFilterEnable = true;
-		return;
-	}
-#else
 	if ( !m_pHardwareConfig->SupportsFetch4() )
 	{
 		m_ShadowState.m_SamplerState[stage].m_Fetch4Enable = false;
@@ -897,7 +887,6 @@ void CShaderShadowDX8::SetShadowDepthFiltering( Sampler_t stage )
 		m_ShadowState.m_SamplerState[stage].m_Fetch4Enable = true;
 		return;
 	}
-#endif
 	
 	Warning( "Attempting set shadow filtering state on an invalid sampler (%d)!\n", stage );
 }
@@ -1082,9 +1071,6 @@ void CShaderShadowDX8::SetMorphFormat( MorphFormat_t flags )
 void CShaderShadowDX8::SetVertexShader( const char* pFileName, int nStaticVshIndex )
 {
 	char debugLabel[500] = "";
-#ifdef DX_TO_GL_ABSTRACTION
-	Q_snprintf( debugLabel, sizeof(debugLabel), "vs-file %s vs-index %d", pFileName, nStaticVshIndex ); 
-#endif
 
 	m_ShadowShaderState.m_VertexShader = ShaderManager()->CreateVertexShader( pFileName, nStaticVshIndex, debugLabel );
 	m_ShadowShaderState.m_nStaticVshIndex = nStaticVshIndex;
@@ -1093,9 +1079,6 @@ void CShaderShadowDX8::SetVertexShader( const char* pFileName, int nStaticVshInd
 void CShaderShadowDX8::SetPixelShader( const char* pFileName, int nStaticPshIndex )
 {
 	char debugLabel[500] = "";
-#ifdef DX_TO_GL_ABSTRACTION
-	Q_snprintf( debugLabel, sizeof(debugLabel), "ps-file %s ps-index %d", pFileName, nStaticPshIndex ); 
-#endif
 
 	m_ShadowShaderState.m_PixelShader = ShaderManager()->CreatePixelShader( pFileName, nStaticPshIndex, debugLabel );
 	m_ShadowShaderState.m_nStaticPshIndex = nStaticPshIndex;

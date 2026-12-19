@@ -22,19 +22,12 @@ add_library(ShaderAPIVulkan SHARED
 add_dependencies(ShaderAPIVulkan tier0 tier1 tier2 vstdlib bitmap mathlib)
 target_link_libraries(ShaderAPIVulkan PRIVATE tier0 tier1 tier2 vstdlib bitmap mathlib)
 
-if(BUILD_GL)
-	add_dependencies(ShaderAPIVulkan togl)
-	target_link_libraries(ShaderAPIVulkan PRIVATE togl)
-else()
-	# add_dependencies(ShaderAPIVulkan DXVK)
-	target_link_libraries(ShaderAPIVulkan PRIVATE dxvk_d3d9)
-endif()
+# add_dependencies(ShaderAPIVulkan DXVK)
+target_link_libraries(ShaderAPIVulkan PRIVATE dxvk_d3d9)
 
 if(NOT WIN32)
     target_sources(ShaderAPIVulkan PRIVATE winutils.cpp)
-endif()
-
-if(WIN32 AND (NOT BUILD_GL))
+else()
     target_sources(ShaderAPIVulkan PRIVATE recording.cpp wmi.cpp)
     target_link_libraries(ShaderAPIVulkan PRIVATE d3d9 d3dx9 bzip2)
 endif()

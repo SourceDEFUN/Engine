@@ -157,16 +157,6 @@ static FILE *GetDebugFileHandle( void )
 }
 #endif // PROFILE_SHADER_CREATE
 
-#ifdef DX_TO_GL_ABSTRACTION
-	// mat_autoload_glshaders instructs the engine to load a cached shader table at startup
-	// it will try for glshaders.cfg first, then fall back to glbaseshaders.cfg if not found
-	// mat_autosave_glshaders instructs the engine to save out the shader table at key points
-	// to the filename glshaders.cfg
-	//
-
-	ConVar mat_autosave_glshaders( "mat_autosave_glshaders", "1" );
-	ConVar mat_autoload_glshaders( "mat_autoload_glshaders", "1" );
-#endif
 //-----------------------------------------------------------------------------
 // Explicit instantiation of shader buffer implementation
 //-----------------------------------------------------------------------------
@@ -292,23 +282,13 @@ static HardwareShader_t CreateD3DVertexShader( DWORD *pByteCode, int numBytes, c
 	// Compute the vertex specification
 	HardwareShader_t hShader;
 
-	#ifdef DX_TO_GL_ABSTRACTION	
-		HRESULT hr = Dx9Device()->CreateVertexShader( pByteCode, (IDirect3DVertexShader9 **)&hShader, pShaderName, debugLabel );
-	#else
 		if ( IsEmulatingGL() )
 		{
 			DWORD dwVersion = D3DXGetShaderVersion(	pByteCode );
 			REFERENCE( dwVersion );
 			Assert ( D3DSHADER_VERSION_MAJOR( dwVersion ) == 2 );
 		}
-
-	#if !defined(DX_TO_GL_ABSTRACTION)
 		HRESULT hr = Dx9Device()->CreateVertexShader( pByteCode, (IDirect3DVertexShader9 **)&hShader );
-	#else
-		HRESULT hr = Dx9Device()->CreateVertexShader( pByteCode, (IDirect3DVertexShader9 **)&hShader, pShaderName );
-#endif
-
-	#endif
 
 	// NOTE: This isn't recorded before the CreateVertexShader because
 	// we don't know the value of shader until after the CreateVertexShader.
@@ -410,25 +390,13 @@ static HardwareShader_t CreateD3DPixelShader( DWORD *pByteCode, unsigned int nCe
 	}
 
 	HardwareShader_t shader;
-	#if defined( DX_TO_GL_ABSTRACTION ) 
-		#if defined( OSX ) 
-			HRESULT hr = Dx9Device()->CreatePixelShader( pByteCode, ( IDirect3DPixelShader ** )&shader, pShaderName, debugLabel );
-		#else
-			HRESULT hr = Dx9Device()->CreatePixelShader( pByteCode, ( IDirect3DPixelShader ** )&shader, pShaderName, debugLabel, &nCentroidMask );
-		#endif
-	#else
-		if ( IsEmulatingGL() )
-		{
-			DWORD dwVersion;
-			dwVersion = D3DXGetShaderVersion( pByteCode );
-			Assert ( D3DSHADER_VERSION_MAJOR( dwVersion ) == 2 );
-		}
-#if !defined(DX_TO_GL_ABSTRACTION)
-		HRESULT hr = Dx9Device()->CreatePixelShader( pByteCode, ( IDirect3DPixelShader ** )&shader );
-#else
-		HRESULT hr = Dx9Device()->CreatePixelShader( pByteCode, ( IDirect3DPixelShader ** )&shader, pShaderName );
-	#endif
-	#endif
+	if ( IsEmulatingGL() )
+	{
+		DWORD dwVersion;
+		dwVersion = D3DXGetShaderVersion( pByteCode );
+		Assert ( D3DSHADER_VERSION_MAJOR( dwVersion ) == 2 );
+	}
+	HRESULT hr = Dx9Device()->CreatePixelShader( pByteCode, ( IDirect3DPixelShader ** )&shader );
 	
 	// NOTE: We have to do this after creating the pixel shader since we don't know
 	// lookup.m_PixelShader yet!!!!!!!
@@ -571,10 +539,6 @@ public:
 	bool						CreateDynamicCombos_Ver4( void *pContext, uint8 *pComboBuffer );
 	bool						CreateDynamicCombos_Ver5( void *pContext, uint8 *pComboBuffer, char *debugLabel = NULL );
 
-#if defined( DX_TO_GL_ABSTRACTION )
-	virtual void				DoStartupShaderPreloading();
-#endif
-
 	static void					QueuedLoaderCallback( void *pContext, void *pContext2, const void *pData, int nSize, LoaderError_t loaderError );
 
 private:
@@ -700,8 +664,6 @@ private:
 	void					DisassembleShader( ShaderLookup_t *pLookup, int dynamicCombo, uint8 *pByteCode );
 	void					WriteTranslatedFile( ShaderLookup_t *pLookup, int dynamicCombo, char *pFileContents, char *pFileExtension );
 
-	// DX_TO_GL_ABSTRACTION only, no-op otherwise
-	
 	void					SaveShaderCache( char *cacheName );	// query GLM pair cache for all active shader pairs and write them to disk in named file
 	bool					LoadShaderCache( char *cacheName );	// read named file, establish compiled shader sets for each vertex+static and pixel+static, then link pairs as listed in table
 																// return true on success, false if file not found
@@ -923,13 +885,6 @@ void CShaderManager::Shutdown()
 	}
 #endif
 
-#ifdef DX_TO_GL_ABSTRACTION
-	if (mat_autosave_glshaders.GetInt())
-	{
-		SaveShaderCache("glshaders.cfg");
-	}
-#endif
-
 	DestroyAllShaders();
 	DestroyStaticShaders();
 }
@@ -979,11 +934,7 @@ VertexShaderHandle_t CShaderManager::CreateVertexShader( IShaderBuffer* pShaderB
 	// Create the vertex shader
 	IDirect3DVertexShader9 *pVertexShader = NULL;
 
-#if !defined(DX_TO_GL_ABSTRACTION)
 	HRESULT hr = Dx9Device()->CreateVertexShader( (const DWORD*)pShaderBuffer->GetBits(), &pVertexShader );
-#else
-	HRESULT hr = Dx9Device()->CreateVertexShader( (const DWORD*)pShaderBuffer->GetBits(), &pVertexShader, NULL );
-#endif
 
 	if ( FAILED( hr ) || !pVertexShader )
 		return VERTEX_SHADER_HANDLE_INVALID;
@@ -1014,11 +965,7 @@ PixelShaderHandle_t CShaderManager::CreatePixelShader( IShaderBuffer* pShaderBuf
 {
 	// Create the vertex shader
 	IDirect3DPixelShader9 *pPixelShader = NULL;
-#if !defined(DX_TO_GL_ABSTRACTION)
 	HRESULT hr = Dx9Device()->CreatePixelShader( (const DWORD*)pShaderBuffer->GetBits(), &pPixelShader );
-#else
-	HRESULT hr = Dx9Device()->CreatePixelShader( (const DWORD*)pShaderBuffer->GetBits(), &pPixelShader, NULL );
-#endif
 
 	if ( FAILED( hr ) || !pPixelShader )
 		return PIXEL_SHADER_HANDLE_INVALID;
@@ -1069,23 +1016,11 @@ void CShaderManager::CreateStaticShaders()
 		// GR - hack for illegal materials
 		const DWORD psIllegalMaterial[] =
 		{
-			#ifdef DX_TO_GL_ABSTRACTION
-				// Use a PS 2.0 binary shader on DX_TO_GL_ABSTRACTION
-				0xffff0200, 0x05000051, 0xa00f0000, 0x3f800000,
-				0x00000000, 0x3f800000, 0x3f800000, 0x02000001,
-				0x800f0000, 0xa0e40000, 0x02000001, 0x800f0800,
-				0x80e40000, 0x0000ffff
-			#else
-				0xffff0101, 0x00000051, 0xa00f0000, 0x00000000, 0x3f800000, 0x00000000, 
-				0x3f800000, 0x00000001, 0x800f0000, 0xa0e40000, 0x0000ffff
-			#endif
+			0xffff0101, 0x00000051, 0xa00f0000, 0x00000000, 0x3f800000, 0x00000000, 
+			0x3f800000, 0x00000001, 0x800f0000, 0xa0e40000, 0x0000ffff
 		};
 		// create default shader
-#if !defined(DX_TO_GL_ABSTRACTION)
 		Dx9Device()->CreatePixelShader( psIllegalMaterial, ( IDirect3DPixelShader9 ** )&s_pIllegalMaterialPS );
-#else
-		Dx9Device()->CreatePixelShader( psIllegalMaterial, ( IDirect3DPixelShader9 ** )&s_pIllegalMaterialPS, NULL );
-#endif
 	}
 }
 
@@ -1395,7 +1330,6 @@ const CShaderManager::ShaderCombos_t *CShaderManager::FindOrCreateShaderCombos( 
 #endif // DYNAMIC_SHADER_COMPILE
 
 #ifdef DYNAMIC_SHADER_COMPILE
-#ifndef DX_TO_GL_ABSTRACTION
 //-----------------------------------------------------------------------------
 // Used to deal with include files
 //-----------------------------------------------------------------------------
@@ -1444,7 +1378,6 @@ HRESULT CDxInclude::Close( LPCVOID pData )
 	free( pMem );
 	return S_OK;
 }
-#endif // not DX_TO_GL_ABSTRACTION
 
 static const char *FileNameToShaderModel( const char *pShaderName, bool bVertexShader )
 {
@@ -2241,109 +2174,11 @@ bool CShaderManager::CreateDynamicCombos_Ver5( void *pContext, uint8 *pComboBuff
 
 				if ( pFileCache->m_bVertexShader )
 				{
-#if 0
-					// this is all test code
-					CUtlBuffer bufGLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-					CUtlBuffer bufNewGLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-					CUtlBuffer bufGLSLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-					bool bVertexShader;
-
-					uint32 nOptions = 0;
-					nOptions |= D3DToGL_OptionUseEnvParams;
-					nOptions |= D3DToGL_OptionDoFixupZ;
-					nOptions |= D3DToGL_OptionDoFixupY;					
-					//options |= D3DToGL_OptionSpew;
-					
-//					sg_D3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, (char *)bufGLCode.Base(), bufGLCode.Size(), &bVertexShader, nOptions, -1, debugLabel );
-//					sg_NewD3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, &bufNewGLCode, &bVertexShader, nOptions, -1, debugLabel );
-
-
-//					bool bDumpGLSL = false;
-//					if ( !stricmp( "vs-file vertexlit_and_unlit_generic_bump_vs20 vs-index 144", debugLabel ) && ( iIndex == 0 ) )
-//					{
-//						DisassembleShader( pLookup, iIndex, pReadPtr );									// Direct3D
-//						bDumpGLSL = true;
-//					}
-
-
-					// GLSL options
-					nOptions |= D3DToGL_OptionGLSL; // | D3DToGL_AddHexComments | D3DToGL_PutHexCommentsAfterLines;
-					if ( !IsOSX() )
-					{
-						nOptions |= D3DToGL_OptionAllowStaticControlFlow;
-					}
-					sg_NewD3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, &bufGLSLCode, &bVertexShader, nOptions, -1, 0, debugLabel );
-					Assert( bVertexShader );
-
-					// Test to make sure these are identical
-//					if ( bDumpGLSL )//V_strcmp( (char *)bufGLCode.Base(), (char *)bufNewGLCode.Base() ) )
-//					{
-//						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLCode.Base(), "avp" );		// Old
-//						WriteTranslatedFile( pLookup, iIndex, (char *)bufNewGLCode.Base(), "avp2" );	// New
-						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLSLCode.Base(), "glsl_v" );	// GLSL
-//						DisassembleShader( pLookup, iIndex, pReadPtr );									// Direct3D
-//					}
-
-					#if defined( WRITE_ASSEMBLY )
-						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLCode.Base(), "avp" );
-					#endif
-#endif // 0
-
-#ifdef DX_TO_GL_ABSTRACTION
-					// munge the debug label a bit to aid in decoding... catenate the iIndex on the end
-					char temp[1024];
-					sprintf(temp, "%s vs-combo %d", (debugLabel)?debugLabel:"none", iIndex );
-					debugLabelPtr = temp;
-#endif
 					// pass binary code to d3d interface, on GL it will invoke the translator back to asm
 					hardwareShader = CreateD3DVertexShader( reinterpret_cast< DWORD *>( pReadPtr ), nShaderSize, pShaderName, debugLabelPtr );
 				}
 				else
 				{
-#if 0
-					// this is all test code
-//					CUtlBuffer bufGLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-//					CUtlBuffer bufNewGLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-					CUtlBuffer bufGLSLCode( 1000, 50000, CUtlBuffer::TEXT_BUFFER );
-					bool bVertexShader;
-
-
-					uint32 nOptions = D3DToGL_OptionUseEnvParams;
-
-//					sg_D3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, (char *)bufGLCode.Base(), bufGLCode.Size(), &bVertexShader, D3DToGL_OptionUseEnvParams, -1, debugLabel );
-//					sg_NewD3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, &bufNewGLCode, &bVertexShader, D3DToGL_OptionUseEnvParams, -1, debugLabel );
-
-					// GLSL options
-					nOptions |= D3DToGL_OptionGLSL;// | D3DToGL_OptionSRGBWriteSuffix | D3DToGL_AddHexComments | D3DToGL_PutHexCommentsAfterLines;
-					if ( !IsOSX() )
-					{
-						nOptions |= D3DToGL_OptionAllowStaticControlFlow;
-					}
-					sg_NewD3DToOpenGLTranslator.TranslateShader( (uint32 *) pReadPtr, &bufGLSLCode, &bVertexShader, nOptions, -1, 0, debugLabel );
-
-					Assert( !bVertexShader );
-
-					// Test to make sure these are identical
-//					if ( V_strcmp( (char *)bufGLCode.Base(), (char *)bufNewGLCode.Base() ) )
-//					{
-//						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLCode.Base(), "afp" );		// Old
-//						WriteTranslatedFile( pLookup, iIndex, (char *)bufNewGLCode.Base(), "afp2" );	// New
-						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLSLCode.Base(), "glsl_p" );	// GLSL
-//						DisassembleShader( pLookup, iIndex, pReadPtr );									// Direct3D
-//					}
-
-					#if defined( WRITE_ASSEMBLY )
-						WriteTranslatedFile( pLookup, iIndex, (char *)bufGLCode.Base(), "afp" );
-					#endif
-#endif // 0
-
-#ifdef DX_TO_GL_ABSTRACTION
-					// munge the debug label a bit to aid in decoding... catenate the iIndex on the end
-					char temp[1024];
-					sprintf(temp, "%s ps-combo %d", (debugLabel)?debugLabel:"", iIndex );
-					debugLabelPtr = temp;
-#endif
-
 					// pass binary code to d3d interface, on GL it will invoke the translator back to asm
 					hardwareShader = CreateD3DPixelShader( reinterpret_cast< DWORD *>( pReadPtr ), pFileCache->m_Header.m_nCentroidMask, nShaderSize, pShaderName, debugLabelPtr );
 				}
@@ -2600,387 +2435,11 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 }
 
 
-//----------------------------------------------------------------------------------old code
-
-#if 0
-
-	// Set this convar internally to build or add to the shader cache file
-	// We really only expect this to work on DX_TO_GL_ABSTRACTION
-	ConVar mat_cacheshaders( "mat_cacheshaders", "0", FCVAR_DEVELOPMENTONLY );
-
-	#define SHADER_CACHE_FILE "shader_cache.cfg"
-	#define PROGRAM_CACHE_FILE "program_cache.cfg"
-
-	static void WriteToShaderCache( const char *pShaderName, const int nIndex )
-	{
-#ifndef DX_TO_GL_ABSTRACTION
-			return;
-#endif
-
-		KeyValues *pShaderCache = new KeyValues( "shadercache" );
-				// we don't load anything, it starts empty..  pShaderCache->LoadFromFile( g_pFullFileSystem, SHADER_CACHE_FILE, "MOD" );
-
-		if ( !pShaderCache )
-		{
-			Warning( "Could not write to shader cache file!\n" );
-			return;
-		}
-
-		// Subkey for specific shader
-		KeyValues *pShaderKey = pShaderCache->FindKey( pShaderName, true );
-		Assert( pShaderKey );
-
-		bool bFound = false;
-		int nKeys = 0;
-		char szIndex[8];
-		FOR_EACH_VALUE( pShaderKey, pValues )
-		{
-			if ( pValues->GetInt() == nIndex )
-			{
-				bFound = true;
-			}
-			nKeys++;
-		}
-
-		if ( !bFound )
-		{
-			V_snprintf( szIndex, 8, "%d", nKeys );
-			pShaderKey->SetInt( szIndex, nIndex );
-		}
-
-		pShaderCache->SaveToFile( g_pFullFileSystem, SHADER_CACHE_FILE, "MOD" );
-		pShaderCache->deleteThis();
-	}
-
-void CShaderManager::WarmShaderCache()
-	{
-#ifndef DX_TO_GL_ABSTRACTION
-			return;
-#endif
-
-		// Don't access the cache if we're building it!
-		if ( mat_cacheshaders.GetBool() )
-			return;
-
-		// Don't warm the cache if we're just going to monkey with the shaders anyway
-	#ifdef DYNAMIC_SHADER_COMPILE
-		return;
-	#endif
-
-		double st = Sys_FloatTime();
-
-
-		//
-		// First we warm SHADERS  ===============================================
-		//
-
-		KeyValues *pShaderCache = new KeyValues( "shadercache" );
-		pShaderCache->LoadFromFile( g_pFullFileSystem, SHADER_CACHE_FILE, "MOD" );
-
-		if ( !pShaderCache )
-		{
-			Warning( "Could not find shader cache file!\n" );
-			return;
-		}
-
-		// Run through each shader in the cache
-		FOR_EACH_SUBKEY( pShaderCache, pShaderKey )
-		{
-			const char *pShaderName = pShaderKey->GetName();
-			bool bVertexShader = Q_stristr( pShaderName, "_vs20" ) || Q_stristr( pShaderName, "_vs30" );
-
-			FOR_EACH_VALUE( pShaderKey, pValue )
-			{
-				char	temp[1024];
-				int		staticIndex = pValue->GetInt();
-				
-				if ( bVertexShader )
-				{
-					V_snprintf( temp, sizeof(temp), "vs-file %s vs-index %d", pShaderName, staticIndex );
-					CreateVertexShader( pShaderName, staticIndex, temp );
-				}
-				else
-				{
-					V_snprintf( temp, sizeof(temp), "ps-file %s ps-index %d", pShaderName, staticIndex );
-					CreatePixelShader( pShaderName, staticIndex, temp );
-				}
-			}
-		}
-
-		pShaderCache->deleteThis();
-
-
-		//
-		// Next, we warm PROGRAMS (which are pairs of shaders)  =================
-		//
-
-		KeyValues *pProgramCache = new KeyValues( "programcache" );
-		pProgramCache->LoadFromFile( g_pFullFileSystem, PROGRAM_CACHE_FILE, "MOD" );
-
-		if ( !pProgramCache )
-		{
-			Warning( "Could not find program cache file!\n" );
-			return;
-		}
-
-		// Run through each program in the cache
-		FOR_EACH_SUBKEY( pProgramCache, pProgramKey )
-		{
-			KeyValues *pValue = pProgramKey->GetFirstValue();
-			const char *pVertexShaderName = pValue->GetString();
-			pValue = pValue->GetNextValue();
-			const char *pPixelShaderName = pValue->GetString();
-			pValue = pValue->GetNextValue();
-			int nVertexShaderStaticIndex = pValue->GetInt();
-			pValue = pValue->GetNextValue();
-			int nPixelShaderStaticIndex = pValue->GetInt();
-			pValue = pValue->GetNextValue();
-			int nVertexShaderDynamicIndex = pValue->GetInt();
-			pValue = pValue->GetNextValue();
-			int nPixelShaderDynamicIndex = pValue->GetInt();
-
-			ShaderLookup_t vshLookup;
-			vshLookup.m_Name = m_ShaderSymbolTable.AddString( pVertexShaderName ); // TODO: use String() here and catch this odd case
-			vshLookup.m_nStaticIndex = nVertexShaderStaticIndex;
-			VertexShader_t vertexShader = m_VertexShaderDict.Find( vshLookup );
-
-			ShaderLookup_t pshLookup;
-			pshLookup.m_Name = m_ShaderSymbolTable.AddString( pPixelShaderName );
-			pshLookup.m_nStaticIndex = nPixelShaderStaticIndex;
-			PixelShader_t pixelShader = m_PixelShaderDict.Find( pshLookup );
-
-			// If we found both shaders, do the link!
-			if ( ( vertexShader != m_VertexShaderDict.InvalidIndex() ) && ( pixelShader != m_PixelShaderDict.InvalidIndex() ) )
-			{
-	#ifdef DX_TO_GL_ABSTRACTION
-				//HardwareShader_t hardwareVertexShader = vshLookup.m_ShaderStaticCombos.m_pHardwareShaders[nVertexShaderDynamicIndex];
-				//HardwareShader_t hardwarePixelShader = pshLookup.m_ShaderStaticCombos.m_pHardwareShaders[nPixelShaderDynamicIndex];
-
-				HardwareShader_t hardwareVertexShader = m_VertexShaderDict[vertexShader].m_ShaderStaticCombos.m_pHardwareShaders[nVertexShaderDynamicIndex];
-				HardwareShader_t hardwarePixelShader = m_PixelShaderDict[pixelShader].m_ShaderStaticCombos.m_pHardwareShaders[nPixelShaderDynamicIndex];
-
-				if ( ( hardwareVertexShader != INVALID_HARDWARE_SHADER ) && ( hardwarePixelShader != INVALID_HARDWARE_SHADER ) )
-				{
-					if ( S_OK != Dx9Device()->LinkShaderPair( (IDirect3DVertexShader9 *)hardwareVertexShader, (IDirect3DPixelShader9 *)hardwarePixelShader ) )
-					{
-						Warning( "Could not link OpenGL shaders: %s (%d, %d) : %s (%d, %d)\n", pVertexShaderName, nVertexShaderStaticIndex, nVertexShaderDynamicIndex, pPixelShaderName, nPixelShaderStaticIndex, nPixelShaderDynamicIndex );
-					}
-				}
-	#endif
-			}
-			else
-			{
-				Warning( "Invalid shader linkage: %s (%d, %d) : %s (%d, %d)\n", pVertexShaderName, nVertexShaderStaticIndex, nVertexShaderDynamicIndex, pPixelShaderName, nPixelShaderStaticIndex, nPixelShaderDynamicIndex );
-			}
-		}
-
-		pProgramCache->deleteThis();
-
-		float elapsed = ( float )( Sys_FloatTime() - st ) * 1000.0;
-		DevMsg( "WarmShaderCache took %.3f msec\n", elapsed );
-	}
-
-#endif
-//----------------------------------------------------------------------------------old code
-
-#ifdef DX_TO_GL_ABSTRACTION
-// if shaders are changed in a way that requires the client-side cache to be invalidated,
-// increment this string - such changes include combo changes (skips, adding combos)
-const char *k_pszShaderCacheRootKey = "glshadercachev002";
-#endif
-
-void	CShaderManager::SaveShaderCache( char *cacheName )
-{
-#ifdef DX_TO_GL_ABSTRACTION	// must ifdef, it uses calls which don't exist in the real DX9 interface
-
-	KeyValues *pProgramCache = new KeyValues( k_pszShaderCacheRootKey );
-
-	if ( !pProgramCache )
-	{
-		Warning( "Could not write to program cache file!\n" );
-		return;
-	}
-
-	int i=0;
-	GLMShaderPairInfo info;
-
-	do
-	{
-		Dx9Device()->QueryShaderPair( i, &info );
-		
-		if (info.m_status==1)
-		{
-			// found one
-			// extract values of interest which represent a pair of shaders
-			
-			if (info.m_vsName[0] && info.m_psName[0] && (info.m_vsDynamicIndex > -1) && (info.m_psDynamicIndex > -1) )
-			{
-				// make up a key - this thing is really a list of tuples, so need not be keyed by anything particular
-				KeyValues *pProgramKey = pProgramCache->CreateNewKey();
-				Assert( pProgramKey );
-
-				pProgramKey->SetString	( "vs", info.m_vsName );
-				pProgramKey->SetString	( "ps", info.m_psName );
-
-				pProgramKey->SetInt		( "vs_static", info.m_vsStaticIndex );
-				pProgramKey->SetInt		( "ps_static", info.m_psStaticIndex );
-
-				pProgramKey->SetInt		( "vs_dynamic", info.m_vsDynamicIndex );
-				pProgramKey->SetInt		( "ps_dynamic", info.m_psDynamicIndex );
-			}
-		}
-		i++;
-	} while( info.m_status >= 0 );
-	
-	pProgramCache->SaveToFile( g_pFullFileSystem, cacheName, "MOD" );
-	pProgramCache->deleteThis();
-	
-	// done! whew
-#endif
-}
+void	CShaderManager::SaveShaderCache( char *cacheName ) {}
 
 bool	CShaderManager::LoadShaderCache( char *cacheName )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	KeyValues *pProgramCache = new KeyValues( "" );
-	bool found = pProgramCache->LoadFromFile( g_pFullFileSystem, cacheName, "MOD" );
-
-	if ( !found ) 
-	{
-		Warning( "Could not load program cache file %s\n", cacheName );
-		return false;
-	}
-
-	    if ( Q_stricmp( pProgramCache->GetName(), k_pszShaderCacheRootKey ) ) 
-	    {
-			Warning( "Ignoring out-of-date shader cache (%s) with root key %s\n", cacheName, pProgramCache->GetName() );
-	        return false;
-	    }
-    	
-	int nTotalLinkedShaders = 0;
-	int nTotalKeyValues = 0;
-
-	// walk the table..
-	FOR_EACH_SUBKEY( pProgramCache, pProgramKey )
-	{
-		nTotalKeyValues++;
-
-		// extract values decribing the specific active pair
-		// then see if either stage needs a compilation done
-		// then proceed to link
-		
-		KeyValues *pValue = pProgramKey->GetFirstValue();
-		if (!pValue)
-			continue;
-		const char *pVertexShaderName = pValue->GetString();
-
-		pValue = pValue->GetNextValue();
-		if (!pValue)
-			continue;
-		const char *pPixelShaderName = pValue->GetString();
-
-		pValue = pValue->GetNextValue();
-		if (!pValue)
-			continue;
-		int nVertexShaderStaticIndex = pValue->GetInt();
-
-		pValue = pValue->GetNextValue();
-		if (!pValue)
-			continue;
-		int nPixelShaderStaticIndex = pValue->GetInt();
-
-		pValue = pValue->GetNextValue();
-		if (!pValue)
-			continue;
-		int nVertexShaderDynamicIndex = pValue->GetInt();
-
-		pValue = pValue->GetNextValue();
-		if (!pValue)
-			continue;
-		int nPixelShaderDynamicIndex = pValue->GetInt();
-
-		ShaderLookup_t vshLookup;
-		vshLookup.m_Name = m_ShaderSymbolTable.AddString( pVertexShaderName ); // TODO: use String() here and catch this odd case
-		vshLookup.m_nStaticIndex = nVertexShaderStaticIndex;
-		VertexShader_t vertexShader = m_VertexShaderDict.Find( vshLookup );
-
-		// if the VS was not found - now is the time to build it
-		if( vertexShader == m_VertexShaderDict.InvalidIndex())
-		{
-			char	temp[1024];
-				
-			V_snprintf( temp, sizeof(temp), "vs-file %s vs-index %d", pVertexShaderName, nVertexShaderStaticIndex );
-			CreateVertexShader( pVertexShaderName, nVertexShaderStaticIndex, temp );
-			
-			// this one should not fail
-			vertexShader = m_VertexShaderDict.Find( vshLookup );
-			Assert( vertexShader != m_VertexShaderDict.InvalidIndex());
-		}
-		
-		ShaderLookup_t pshLookup;
-		pshLookup.m_Name = m_ShaderSymbolTable.AddString( pPixelShaderName );
-		pshLookup.m_nStaticIndex = nPixelShaderStaticIndex;
-		PixelShader_t pixelShader = m_PixelShaderDict.Find( pshLookup );
-
-		if( pixelShader == m_PixelShaderDict.InvalidIndex())
-		{
-			char	temp[1024];
-			
-			V_snprintf( temp, sizeof(temp), "ps-file %s ps-index %d", pPixelShaderName, nPixelShaderStaticIndex );
-			CreatePixelShader( pPixelShaderName, nPixelShaderStaticIndex, temp );
-			
-			// this one should not fail
-			pixelShader = m_PixelShaderDict.Find( pshLookup );
-			Assert( pixelShader != m_PixelShaderDict.InvalidIndex());
-		}
-		
-		// If we found both shaders, do the link!
-		if ( ( vertexShader != m_VertexShaderDict.InvalidIndex() ) && ( pixelShader != m_PixelShaderDict.InvalidIndex() ) )
-		{
-			// double check that the hardware shader arrays are actually instantiated.. bail on the attempt if not (odd...)
-			if (m_VertexShaderDict[vertexShader].m_ShaderStaticCombos.m_pHardwareShaders && m_PixelShaderDict[pixelShader].m_ShaderStaticCombos.m_pHardwareShaders)
-			{
-				// and sanity check the indices..
-				if ( (nVertexShaderDynamicIndex>=0) && (nPixelShaderDynamicIndex>=0) )
-				{
-					HardwareShader_t hardwareVertexShader = m_VertexShaderDict[vertexShader].m_ShaderStaticCombos.m_pHardwareShaders[nVertexShaderDynamicIndex];
-					HardwareShader_t hardwarePixelShader = m_PixelShaderDict[pixelShader].m_ShaderStaticCombos.m_pHardwareShaders[nPixelShaderDynamicIndex];
-
-					if ( ( hardwareVertexShader != INVALID_HARDWARE_SHADER ) && ( hardwarePixelShader != INVALID_HARDWARE_SHADER ) )
-					{
-						if ( S_OK != Dx9Device()->LinkShaderPair( (IDirect3DVertexShader9 *)hardwareVertexShader, (IDirect3DPixelShader9 *)hardwarePixelShader ) )
-						{
-							Warning( "Could not link OpenGL shaders: %s (%d, %d) : %s (%d, %d)\n", pVertexShaderName, nVertexShaderStaticIndex, nVertexShaderDynamicIndex, pPixelShaderName, nPixelShaderStaticIndex, nPixelShaderDynamicIndex );
-						}
-						else
-						{
-							nTotalLinkedShaders++;
-						}
-					}
-				}
-				else
-				{
-					Warning( "nVertexShaderDynamicIndex or nPixelShaderDynamicIndex was negative\n" );
-				}
-			}
-			else
-			{
-				Warning( "m_pHardwareShaders was null\n" );
-			}
-		}
-		else
-		{
-			Warning( "Invalid shader linkage: %s (%d, %d) : %s (%d, %d)\n", pVertexShaderName, nVertexShaderStaticIndex, nVertexShaderDynamicIndex, pPixelShaderName, nPixelShaderStaticIndex, nPixelShaderDynamicIndex );
-		}
-	}
-
-	Msg( "Loaded program cache file \"%s\", total keyvalues: %i, total successfully linked: %i\n", cacheName, nTotalKeyValues, nTotalLinkedShaders );
-
-	return true;
-
-#else
 	return false;	// have to return a value on Windows build to appease compiler
-#endif
 }
 
 
@@ -2993,16 +2452,7 @@ VertexShader_t CShaderManager::CreateVertexShader( const char *pFileName, int nS
 	MEM_ALLOC_CREDIT();
 
 	if ( !pFileName )
-	{
 		return INVALID_SHADER;
-	}
-
-	#if 0 //old
-		if ( mat_cacheshaders.GetBool() )
-		{
-			WriteToShaderCache( pFileName, nStaticVshIndex );
-		}
-	#endif
 	
 	VertexShader_t shader;
 	ShaderLookup_t lookup;
@@ -3015,9 +2465,7 @@ VertexShader_t CShaderManager::CreateVertexShader( const char *pFileName, int nS
 	
 		shader = m_VertexShaderDict.AddToTail( lookup );
 		if ( !LoadAndCreateShaders( m_VertexShaderDict[shader], true, debugLabel ) )
-		{
 			return INVALID_SHADER;
-		}
 	}
 	m_VertexShaderDict[shader].IncRefCount();
 	return shader;
@@ -3031,16 +2479,7 @@ PixelShader_t CShaderManager::CreatePixelShader( const char *pFileName, int nSta
 	MEM_ALLOC_CREDIT();
 
 	if ( !pFileName )
-	{
 		return INVALID_SHADER;
-	}
-
-	#if 0 //old
-		if ( mat_cacheshaders.GetBool() )
-		{
-			WriteToShaderCache( pFileName, nStaticPshIndex );
-		}
-	#endif
 	
 	PixelShader_t shader;
 	ShaderLookup_t lookup;
@@ -3084,14 +2523,6 @@ void CShaderManager::ClearVertexAndPixelShaderRefCounts()
 //-----------------------------------------------------------------------------
 void CShaderManager::PurgeUnusedVertexAndPixelShaders()
 {
-	#ifdef DX_TO_GL_ABSTRACTION
-		if (mat_autosave_glshaders.GetInt())
-		{
-			SaveShaderCache("glshaders.cfg");
-		}
-		return;	// don't purge shaders, it's too costly to put them back
-	#endif
-	
 	// iterate vertex shaders
 	for ( VertexShader_t vshIndex = m_VertexShaderDict.Head(); vshIndex != m_VertexShaderDict.InvalidIndex(); )
 	{
@@ -3394,12 +2825,6 @@ void CShaderManager::DestroyPixelShader( PixelShader_t pixelShader )
 //-----------------------------------------------------------------------------
 void CShaderManager::DestroyAllShaders( void )
 {
-	// Remarking this out because it's conflicting with dxabstract's shutdown resource leak detection code (we leak thousands of shaders at shutdown with this in place). 
-	// I see no reason why we would want to do this in D3D9 but not GL?
-//#ifdef DX_TO_GL_ABSTRACTION
-//		return;
-//#endif
-	
 	for ( VertexShader_t vshIndex = m_VertexShaderDict.Head(); 
 		 vshIndex != m_VertexShaderDict.InvalidIndex(); )
 	{
@@ -3581,36 +3006,3 @@ CON_COMMAND( mat_shadercount, "display count of all shaders and reset that count
 	s_NumVertexShadersCreated = 0;
 	s_NumPixelShadersCreated = 0;
 }
-
-#if defined( DX_TO_GL_ABSTRACTION )
-void	CShaderManager::DoStartupShaderPreloading()
-{
-	return; // valb - HACK: for some reason on my machine, we crash in LoadShaderCache with a null pixel shader, so we'll just skip this step
-
-	if (mat_autoload_glshaders.GetInt())
-	{
-		double flStartTime = Plat_FloatTime();
-
-		s_NumVertexShadersCreated = s_NumPixelShadersCreated = 0;
-
-		// try base file
-#ifdef OSX		
-		if ( !LoadShaderCache("glbaseshaders_osx.cfg") )		// factory cache
-#else
-		if ( !LoadShaderCache("glbaseshaders.cfg") )		// factory cache
-#endif
-		{
-			Warning( "Could not find base GL shader cache file\n" );
-		}
-
-		if ( !LoadShaderCache("glshaders.cfg") )			// user mutable cache
-		{
-			Warning( "Could not find user GL shader cache file\n" );
-		}
-
-		double flEndTime = Plat_FloatTime();
-		Msg( "Precache: Took %d ms, Vertex %d, Pixel %d\n", ( int )( ( flEndTime - flStartTime ) * 1000.0 ), s_NumVertexShadersCreated, s_NumPixelShadersCreated );
-	}
-}
-#endif
-

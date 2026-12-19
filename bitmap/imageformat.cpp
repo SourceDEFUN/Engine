@@ -4,7 +4,7 @@
 //
 //=============================================================================//
 
-#if defined( _WIN32 ) && !defined( DX_TO_GL_ABSTRACTION )
+#if defined( _WIN32 )
 #include <windows.h>
 #include <d3d9types.h>
 #elif defined(DXVK)

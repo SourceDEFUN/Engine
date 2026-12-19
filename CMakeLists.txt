@@ -10,7 +10,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(BUILD_DEDICATED OFF)
 set(BUILD_SDL ON)
 set(BUILD_OPUS ON)
-set(BUILD_GL OFF)
 set(BUILD_DXVK ON)
 set(DEBUG_ENGINE OFF) # Enabling this is not recommended, as some things are missing.
 set(DISABLE_WARNS OFF)
@@ -38,11 +37,6 @@ endif()
 
 if(BUILD_SDL)
     add_compile_definitions(USE_SDL=1)
-endif()
-
-if(BUILD_GL)
-    add_compile_definitions(DX_TO_GL_ABSTRACTION GL_GLEXT_PROTOTYPES BINK_VIDEO)
-    add_compile_definitions(TOGL)
 endif()
 
 if(ARCHITECTURE STREQUAL 64bit)
@@ -214,10 +208,6 @@ if(NOT BUILD_DEDICATED)
     if(WIN32)
         add_subdirectory(unicode)
     endif ()
-
-    if(BUILD_GL)
-        add_subdirectory(togl)
-    endif()
 
     if(BUILD_OPUS)
         add_subdirectory(engine/voice_codecs/opus)

@@ -137,13 +137,8 @@ private :
 	void Create( IDirect3DDevice9 *pD3D );
 	inline void ReallyUnlock( int unlockBytes )
 	{
-		#if DX_TO_GL_ABSTRACTION
-			// Knowing how much data was actually written is critical for performance under OpenGL.
-			m_pIB->UnlockActualSize( unlockBytes );
-		#else
-			unlockBytes; // Unused here
-			m_pIB->Unlock();
-		#endif
+		unlockBytes; // Unused here
+		m_pIB->Unlock();
 	}
 
 	enum LOCK_FLAGS
@@ -506,16 +501,7 @@ inline void CIndexBuffer::Unlock( int numIndices )
 
 	if ( !m_pSysmemBuffer )
 	{
-#if DX_TO_GL_ABSTRACTION
-		// Knowing how much data was actually written is critical for performance under OpenGL.
-		// Important notes: numIndices indicates how much we could move the current position. For dynamic buffer, it should indicate the # of actually written indices, for static buffers it's typically 0.
-		// If it's a dynamic buffer (where we actually care about perf), assume the caller isn't lying about numIndices, otherwise just assume they wrote the entire thing.
-		// If you modify this code, be sure to test on both AMD and NVidia drivers!
-		Assert( numIndices <= (int)m_LockedNumIndices );
-		int unlockBytes = ( m_bDynamic ? numIndices : m_LockedNumIndices ) * IndexSize();
-#else
 		int unlockBytes = 0; 
-#endif
 		ReallyUnlock( unlockBytes );
 	}
 

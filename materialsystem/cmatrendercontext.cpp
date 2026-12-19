@@ -1065,13 +1065,6 @@ void CMatRenderContext::OnReleaseShaderObjects()
 	m_pBoundMorph = NULL;
 }
 
-#ifdef DX_TO_GL_ABSTRACTION
-void CMatRenderContext::DoStartupShaderPreloading( void )
-{
-	g_pShaderDevice->DoStartupShaderPreloading();
-}
-#endif
-
 void CMatRenderContext::TextureManagerUpdate()
 {
 	TextureManager()->Update();

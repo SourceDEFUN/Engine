@@ -18,7 +18,7 @@
 #include "DXVK Specific.h"
 #endif
 
-#if defined( DX10 ) && !defined( DX_TO_GL_ABSTRACTION )
+#ifdef DX10
 
 #include <d3d10.h>
 #include <d3dx10.h>
@@ -52,13 +52,11 @@ public:
 	typedef ID3D10Buffer					*LPDIRECT3DVERTEXBUFFER;
 };
 
-#endif // defined( DX10 ) && !defined( DX_TO_GL_ABSTRACTION )
+#endif // DX10
 
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 #ifdef _DEBUG
 #define D3D_DEBUG_INFO 1
-#endif
 #endif
 
 struct IDirect3DTexture9;

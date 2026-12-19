@@ -215,13 +215,8 @@ target_link_libraries(engine PRIVATE
         CURL::libcurl
 )
 
-if(BUILD_GL)
-	add_dependencies(engine togl)
-	target_link_libraries(engine PRIVATE togl)
-else()
-	# add_dependencies(engine DXVK)
-	target_link_libraries(engine PRIVATE dxvk_d3d9)
-endif()
+# add_dependencies(engine DXVK)
+target_link_libraries(engine PRIVATE dxvk_d3d9)
 
 if(BUILD_SDL)
     target_sources(engine PRIVATE audio/voice_record_sdl.cpp)

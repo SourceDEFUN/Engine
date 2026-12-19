@@ -10,11 +10,6 @@ if(BUILD_SDL)
     target_sources(appframework PRIVATE sdlmgr.cpp)
 endif()
 
-if(APPLE AND BUILD_GL)
-    target_sources(appframework PRIVATE glmrendererinfo_osx.mm)
-    target_link_libraries(appframework PRIVATE FOUNDATION APPKIT IOKIT)
-endif()
-
 if(WIN32)
     target_sources(appframework PRIVATE VguiMatSysApp.cpp WinApp.cpp)
 else()

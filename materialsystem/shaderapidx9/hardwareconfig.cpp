@@ -644,11 +644,7 @@ void CHardwareConfig::SetupHardwareCaps( int nDXLevel, const HardwareCaps_t &act
 	memcpy( &m_UnOverriddenCaps, &actualCaps, sizeof(HardwareCaps_t) );
 
 	// Don't bother with fallbacks for DX10 or consoles
-#ifdef DX_TO_GL_ABSTRACTION
-	if ( nDXLevel >= 100 )
-#else
 	if ( !( IsPC() || IsPosix() ) || ( nDXLevel >= 100 ) )
-#endif
 		return;
 
 	// Slam the support level to what we were requested
@@ -848,16 +844,10 @@ bool CHardwareConfig::SupportsShaderModel_3_0() const
 #define ATI_NO_PCF_FETCH4	2
 
 int CHardwareConfig::GetShadowFilterMode() const
-{
-
-#ifdef DX_TO_GL_ABSTRACTION
-	if ( !m_Caps.m_bSupportsShadowDepthTextures )
-		return 0;
-#else	
+{	
 	if ( !m_Caps.m_bSupportsShadowDepthTextures || !ShaderUtil()->GetConfig().ShadowDepthTexture() )
 		return 0;
-#endif
-
+	
 	switch ( m_Caps.m_ShadowDepthTextureFormat )
 	{
 		case IMAGE_FORMAT_NV_DST16:
