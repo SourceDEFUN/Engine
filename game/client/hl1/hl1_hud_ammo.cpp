@@ -13,7 +13,7 @@
 
 #include <vgui/ISurface.h>
 #include <vgui_controls/Panel.h>
-#include "ihudlcd.h"
+
 
 #define MIN_ALPHA	100	
 
@@ -104,14 +104,7 @@ void CHudAmmo::Paint( void )
 	// find and display our current selection
 
 	if ( !pPlayer || !pActiveWeapon )
-	{
-		hudlcd->SetGlobalStat( "(ammo_primary)", "n/a" );
-		hudlcd->SetGlobalStat( "(ammo_secondary)", "n/a" );
 		return;
-	}
-
-	hudlcd->SetGlobalStat( "(weapon_print_name)", pActiveWeapon ? pActiveWeapon->GetPrintName() : " " );
-	hudlcd->SetGlobalStat( "(weapon_name)", pActiveWeapon ? pActiveWeapon->GetName() : " " );
 
 	if ( ( pActiveWeapon->GetPrimaryAmmoType() == -1 ) && ( pActiveWeapon->GetSecondaryAmmoType() == -1 ) )
 		return;
@@ -177,12 +170,6 @@ void CHudAmmo::Paint( void )
 
 		// Draw the ammo Icon
 		icon_ammo->DrawSelf( x, y, clrAmmo );
-
-		hudlcd->SetGlobalStat( "(ammo_primary)", VarArgs( "%d", pPlayer->GetAmmoCount( pActiveWeapon->GetPrimaryAmmoType() ) ) );
-	}
-	else
-	{
-		hudlcd->SetGlobalStat( "(ammo_primary)", "n/a" );
 	}
 
 	// Does weapon have seconday ammo?
@@ -207,14 +194,7 @@ void CHudAmmo::Paint( void )
 			// Draw the ammo Icon
 			icon_ammo->DrawSelf( x, y, clrAmmo );
 		}
-
-		hudlcd->SetGlobalStat( "(ammo_secondary)", VarArgs( "%d", pPlayer->GetAmmoCount( pActiveWeapon->GetSecondaryAmmoType() ) ) );
 	}
-	else
-	{
-		hudlcd->SetGlobalStat( "(ammo_secondary)", "n/a" );
-	}
-
 }
 
 void CHudAmmo::ApplySchemeSettings(vgui::IScheme *pScheme)
