@@ -39,7 +39,7 @@ IVoiceRecord* CreateVoiceRecord_DSound(int sampleRate) { return new VoiceRecord_
 #else
 #include <AL/al.h>
 #endif
-#include "openal/alc.h"
+#include <AL/alc.h>
 
 // ------------------------------------------------------------------------------
 // VoiceRecord_OpenAL

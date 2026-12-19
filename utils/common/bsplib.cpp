@@ -26,7 +26,7 @@
 #include "tier0/dbg.h"
 #include "lumpfiles.h"
 #include "vtf/vtf.h"
-#include "lzma/lzma.h"
+#include <lzma.h>
 #include "tier1/lzmaDecoder.h"
 
 #include "tier0/memdbgon.h"

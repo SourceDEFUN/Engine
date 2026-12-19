@@ -27,7 +27,7 @@
 
 // Not every user of zip utils wants to link LZMA encoder
 #ifdef ZIP_SUPPORT_LZMA_ENCODE
-#include "lzma/lzma.h"
+#include <lzma.h>
 #endif
 
 #include "tier0/memdbgon.h"
