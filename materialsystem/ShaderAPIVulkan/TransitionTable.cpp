@@ -346,11 +346,7 @@ static inline void SetTextureStageState( int stage, D3DTEXTURESTAGESTATETYPE sta
 		}													\
 	}
 
-#ifdef DX_TO_GL_ABSTRACTION
-	#define SetRenderStateConstMacro( state, val ) { if ( state != D3DRS_NOTSUPPORTED ) Dx9Device()->SetRenderStateConstInline( state, val ); }
-#else
 	#define SetRenderStateConstMacro( state, val ) SetRenderState( state, val )
-#endif
 
 #ifdef _WIN32
 #pragma warning( default : 4189 )
@@ -438,14 +434,6 @@ void ApplyFetch4Enable( const ShadowState_t& shaderState, int stage )
 	UPDATE_BOARD_SAMPLER_STATE( ATISAMP_FETCH4, Fetch4Enable, stage );
 }																	
 
-#ifdef DX_TO_GL_ABSTRACTION
-void ApplyShadowFilterEnable( const ShadowState_t& shaderState, int stage )
-{
-	SetSamplerState( stage, D3DSAMP_SHADOWFILTER, shaderState.m_SamplerState[stage].m_ShadowFilterEnable );
-	
-	UPDATE_BOARD_SAMPLER_STATE( D3DSAMP_SHADOWFILTER, ShadowFilterEnable, stage );
-}																	
-#endif
 
 
 //APPLY_RENDER_STATE_FUNC( D3DRS_ZWRITEENABLE,			ZWriteEnable )
@@ -955,9 +943,6 @@ ApplyStateFunc_t s_pTextureFunctionTable[] =
 	ApplyTexCoordIndex,
 	ApplySRGBReadEnable,
 	ApplyFetch4Enable,
-#ifdef DX_TO_GL_ABSTRACTION
-	ApplyShadowFilterEnable,
-#endif
 	// Fixed function states
 	ApplyColorTextureStage,
 	ApplyAlphaTextureStage,
@@ -1117,9 +1102,6 @@ int CTransitionTable::CreateNormalTransitions( const ShadowState_t& fromState, c
 	{
 		ADD_SAMPLER_STATE_TRANSITION( i, SRGBReadEnable );
 		ADD_SAMPLER_STATE_TRANSITION( i, Fetch4Enable );
-#ifdef DX_TO_GL_ABSTRACTION
-		ADD_SAMPLER_STATE_TRANSITION( i, ShadowFilterEnable );
-#endif
 	}
 
 	return numOps;
@@ -1278,9 +1260,6 @@ bool CTransitionTable::TestShadowState( const ShadowState_t& state, const Shadow
 	{
 		PERFORM_SAMPLER_STATE_TRANSITION( state, i, SRGBReadEnable );
 		PERFORM_SAMPLER_STATE_TRANSITION( state, i, Fetch4Enable );
-#ifdef DX_TO_GL_ABSTRACTION
-		PERFORM_SAMPLER_STATE_TRANSITION( state, i, ShadowFilterEnable );
-#endif
 	}
 
 	// Just make sure we've got a good snapshot
@@ -1676,13 +1655,7 @@ void CTransitionTable::UseDefaultState( )
 
 		// Set default Fetch4 state on parts which support it
 		if ( ShaderAPI()->SupportsFetch4() )
-		{
 			SetSamplerState( i, ATISAMP_FETCH4, SamplerState(i).m_Fetch4Enable ? ATI_FETCH4_ENABLE : ATI_FETCH4_DISABLE );
-		}
-		
-#ifdef DX_TO_GL_ABSTRACTION
-		SetSamplerState( i, D3DSAMP_SHADOWFILTER, SamplerState(i).m_ShadowFilterEnable );
-#endif
 	}
 
 	// Disable z overrides...

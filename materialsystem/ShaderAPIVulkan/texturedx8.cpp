@@ -192,26 +192,11 @@ IDirect3DBaseTexture* CreateD3DTexture( int width, int height, int nDepth,
 	DWORD usage = 0;
 
 	if ( bIsRenderTarget )
-	{
 		usage |= D3DUSAGE_RENDERTARGET;
-	}
 	if ( isDynamic )
-	{
 		usage |= D3DUSAGE_DYNAMIC;
-	}
 	if ( bAutoMipMap )
-	{
 		usage |= D3DUSAGE_AUTOGENMIPMAP;
-	}
-
-#ifdef DX_TO_GL_ABSTRACTION
-	{
-		if (bSRGB)
-		{
-			usage |= D3DUSAGE_TEXTURE_SRGB;		// does not exist in real DX9... just for GL to know that this is an SRGB tex
-		}
-	}
-#endif
 
 	if ( isCubeMap )
 	{
@@ -223,9 +208,6 @@ IDirect3DBaseTexture* CreateD3DTexture( int width, int height, int nDepth,
 				pool, 
 				&pD3DCubeTexture,
 				NULL
-	#if defined( DX_TO_GL_ABSTRACTION )			
-				, debugLabel					// tex create funcs take extra arg for debug name on GL
-	#endif
 				   );
 		pBaseTexture = pD3DCubeTexture;
 	}
@@ -241,9 +223,6 @@ IDirect3DBaseTexture* CreateD3DTexture( int width, int height, int nDepth,
 				pool, 
 				&pD3DVolumeTexture,
 				NULL
-	#if defined( DX_TO_GL_ABSTRACTION )			
-				, debugLabel					// tex create funcs take extra arg for debug name on GL
-	#endif
 				  );
 		pBaseTexture = pD3DVolumeTexture;
 	}
@@ -274,9 +253,6 @@ IDirect3DBaseTexture* CreateD3DTexture( int width, int height, int nDepth,
 				pool,
 				&pD3DTexture,
 				NULL
-	#if defined( DX_TO_GL_ABSTRACTION )			
-				, debugLabel					// tex create funcs take extra arg for debug name on GL
-	#endif
 				 );
 
 		pBaseTexture = pD3DTexture;
@@ -554,7 +530,7 @@ static void BlitSurfaceBits( TextureLoadInfo_t &info, int xOffset, int yOffset, 
 	srcRect.top    = yOffset;
 	srcRect.bottom = yOffset + info.m_nHeight;
 
-#if defined( SHADERAPIDX9 ) && !defined( DX_TO_GL_ABSTRACTION )
+#ifdef SHADERAPIDX9
 	if ( !info.m_bTextureIsLockable )
 	{
 		// Copy from system memory to video memory using D3D9Device->UpdateSurface
@@ -869,7 +845,6 @@ void LoadVolumeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int i
 
 	TextureLoadInfo_t sliceInfo = info;
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 	IDirect3DVolumeTexture9 *pStagingTexture = NULL;
 	if ( !info.m_bTextureIsLockable )
 	{
@@ -883,7 +858,6 @@ void LoadVolumeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int i
 		sliceInfo.m_bTextureIsLockable = true;
 		pStagingTexture = pTemp;
 	}
-#endif
 
 	for ( int iMip = 0; iMip < iMipCount; ++iMip )
 	{
@@ -900,16 +874,12 @@ void LoadVolumeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int i
 		}
 	}
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 	if ( pStagingTexture )
 	{
 		if ( Dx9Device()->UpdateTexture( pStagingTexture, pVolTex ) != S_OK )
-		{
 			Warning( "LoadVolumeTextureFromVTF: volume UpdateTexture failed\n" );
-		}
 		pStagingTexture->Release();
 	}
-#endif
 }
 
 void LoadCubeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFrame )
@@ -938,7 +908,6 @@ void LoadCubeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVT
 
 	TextureLoadInfo_t faceInfo = info;
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 	IDirect3DCubeTexture9 *pStagingTexture = NULL;
 	if ( !info.m_bTextureIsLockable )
 	{
@@ -952,7 +921,6 @@ void LoadCubeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVT
 		faceInfo.m_bTextureIsLockable = true;
 		pStagingTexture = pTemp;
 	}
-#endif
 
 	for ( int iMip = 0; iMip < iMipCount; ++iMip )
 	{
@@ -969,16 +937,12 @@ void LoadCubeTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVT
 		}
 	}
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 	if ( pStagingTexture )
 	{
 		if ( Dx9Device()->UpdateTexture( pStagingTexture, pCubeTex ) != S_OK )
-		{
 			Warning( "LoadCubeTextureFromVTF: cube UpdateTexture failed\n" );
-		}
 		pStagingTexture->Release();
 	}
-#endif
 }
 
 void LoadTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFrame )
@@ -1010,7 +974,6 @@ void LoadTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFra
 	int iVTFFaceNum = info.m_CubeFaceID;
 	mipInfo.m_CubeFaceID = (D3DCUBEMAP_FACES)0;
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 	// If blitting more than one mip level of an unlockable texture, create a temporary
 	// texture for all mip levels only call UpdateTexture once. For textures with
 	// only a single mip level, fall back on the support in BlitSurfaceBits. -henryg
@@ -1028,7 +991,6 @@ void LoadTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFra
 		mipInfo.m_bTextureIsLockable = true;
 		pStagingTexture = pTemp;
 	}
-#endif
 
 	// Get the clamped resolutions from the VTF, then apply any clamping we've done from the higher level code.
 	// (For example, we chop off the bottom of the mipmap pyramid at 32x32--that is reflected in iMipCount, so 
@@ -1050,7 +1012,6 @@ void LoadTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFra
 
 		BlitTextureBits( mipInfo, 0, 0, 0 );
 	}
-#if !defined( DX_TO_GL_ABSTRACTION )
 	if ( pStagingTexture )
 	{
 		if ( ( coarsest - finest + 1 ) == iMipCount )
@@ -1085,7 +1046,6 @@ void LoadTextureFromVTF( TextureLoadInfo_t &info, IVTFTexture* pVTF, int iVTFFra
 		}
 		pStagingTexture->Release();
 	}
-#endif
 }
 
 

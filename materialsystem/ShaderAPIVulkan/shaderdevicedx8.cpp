@@ -41,9 +41,6 @@ COpenGLEntryPoints *gGL = NULL;
 #define D3D_BATCH_PERF_ANALYSIS 0
 
 #if D3D_BATCH_PERF_ANALYSIS
-#if defined( DX_TO_GL_ABSTRACTION )
-#error Cannot enable D3D_BATCH_PERF_ANALYSIS when using DX_TO_GL_ABSTRACTION, use GL_BATCH_PERF_ANALYSIS instead.
-#endif
 // Define this if you want all d3d9 interfaces hooked and run through the dx9hook.h shim interfaces. For profiling, etc.
 #define DO_DX9_HOOK
 #endif
@@ -113,13 +110,6 @@ CShaderDeviceMgrDx8::CShaderDeviceMgrDx8()
 	m_bObeyDxCommandlineOverride = true;
 	m_bAdapterInfoIntialized = false;
 
-#if defined( PIX_INSTRUMENTATION ) && defined ( DX_TO_GL_ABSTRACTION ) && defined( _WIN32 )
-	m_hD3D9 = NULL;
-	m_pBeginEvent = NULL;
-	m_pEndEvent = NULL;
-	m_pSetMarker = NULL;
-	m_pSetOptions = NULL;
-#endif	
 }
 
 CShaderDeviceMgrDx8::~CShaderDeviceMgrDx8()
@@ -139,11 +129,7 @@ bool CShaderDeviceMgrDx8::Connect( CreateInterfaceFn factory )
 	if ( !BaseClass::Connect( factory ) )
 		return false;
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-	gGL = ToGLConnectLibraries( factory );
-#endif
-
-#if defined(IS_WINDOWS_PC) && defined(SHADERAPIDX9) && !defined(RECORDING) && !defined( DX_TO_GL_ABSTRACTION )
+#if defined(IS_WINDOWS_PC) && defined(SHADERAPIDX9) && !defined(RECORDING)
 	m_pD3D = NULL;
 
 	// Attempt to create a D3D9Ex device (Windows Vista and later) if possible
@@ -198,24 +184,6 @@ bool CShaderDeviceMgrDx8::Connect( CreateInterfaceFn factory )
 		return false;
 	}
 
-#if defined( PIX_INSTRUMENTATION ) && defined ( DX_TO_GL_ABSTRACTION ) && defined( _WIN32 )
-	// This is a little odd, but AMD PerfStudio hooks D3D9.DLL and intercepts all of the D3DPERF API's (even for OpenGL apps).
-	// So dynamically load d3d9.dll and get the address of these exported functions.
-	if ( !m_hD3D9 )
-	{
-		m_hD3D9 = LoadLibraryA("d3d9.dll");
-	}
-	if ( m_hD3D9 )
-	{
-		Plat_DebugString( "PIX_INSTRUMENTATION: Loaded d3d9.dll\n" );
-		printf( "PIX_INSTRUMENTATION: Loaded d3d9.dll\n" );
-
-		m_pBeginEvent = (D3DPERF_BeginEvent_FuncPtr)GetProcAddress( m_hD3D9, "D3DPERF_BeginEvent" );
-		m_pEndEvent = (D3DPERF_EndEvent_FuncPtr)GetProcAddress( m_hD3D9, "D3DPERF_EndEvent" );
-		m_pSetMarker = (D3DPERF_SetMarker_FuncPtr)GetProcAddress( m_hD3D9, "D3DPERF_SetOptions" );
-		m_pSetOptions = (D3DPERF_SetOptions_FuncPtr)GetProcAddress( m_hD3D9, "D3DPERF_SetMarker" );
-	}
-#endif
 
 	// FIXME: Want this to be here, but we can't because Steam
 	// hasn't had it's application ID set up yet.
@@ -228,18 +196,6 @@ void CShaderDeviceMgrDx8::Disconnect()
 {
 	LOCK_SHADERAPI();
 
-#if defined( PIX_INSTRUMENTATION ) && defined ( DX_TO_GL_ABSTRACTION ) && defined( _WIN32 )
-	if ( m_hD3D9 )
-	{
-		m_pBeginEvent = NULL;
-		m_pEndEvent = NULL;
-		m_pSetMarker = NULL;
-		m_pSetOptions = NULL;
-
-		FreeLibrary( m_hD3D9 );
-		m_hD3D9 = NULL;
-	}
-#endif
 
 	if ( m_pD3D )
 	{
@@ -247,9 +203,6 @@ void CShaderDeviceMgrDx8::Disconnect()
 		m_pD3D = 0;
 	}
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-	ToGLDisconnectLibraries();
-#endif
 
 	BaseClass::Disconnect();
 }
@@ -349,19 +302,8 @@ void CShaderDeviceMgrDx8::InitAdapterInfo()
 // with float textures which we don't generally care about wrt this address mode)
 //--------------------------------------------------------------------------------
 void CShaderDeviceMgrDx8::CheckBorderColorSupport( HardwareCaps_t *pCaps, int nAdapter )
-{
-#ifdef DX_TO_GL_ABSTRACTION
-	if( true )
-#else
-	if( false )
-#endif
 	{
 		pCaps->m_bSupportsBorderColor = true;
-	}
-	else // Most PC parts do this, but let's not deal with that yet (JasonM)
-	{
-		pCaps->m_bSupportsBorderColor = false;
-	}
 }
 
 //--------------------------------------------------------------------------------
@@ -376,15 +318,6 @@ void CShaderDeviceMgrDx8::CheckVendorDependentShadowMappingSupport( HardwareCaps
 		pCaps->m_NullTextureFormat = IMAGE_FORMAT_RGB565;
 	}
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-	// We may want to only do this on the higher-end Mac SKUs, since it's not free...
-	pCaps->m_ShadowDepthTextureFormat = IMAGE_FORMAT_NV_DST16; // This format shunts us down the right shader combo path
-
-	pCaps->m_bSupportsShadowDepthTextures = true;
-
-	pCaps->m_bSupportsFetch4 = false;
-	return;
-#endif
 
 	bool bToolsMode = IsWindows() && ( CommandLine()->CheckParm( "-tools" ) != NULL );
 	bool bFound16Bit = false;
@@ -478,13 +411,6 @@ void CShaderDeviceMgrDx8::CheckVendorDependentAlphaToCoverage( HardwareCaps_t *p
 	pCaps->m_bSupportsAlphaToCoverage = false;
 
 	// Bail out on OpenGL
-#ifdef DX_TO_GL_ABSTRACTION
-	pCaps->m_bSupportsAlphaToCoverage	 = true;
-	pCaps->m_AlphaToCoverageEnableValue	 = TRUE;
-	pCaps->m_AlphaToCoverageDisableValue = FALSE;
-	pCaps->m_AlphaToCoverageState		 = D3DRS_ADAPTIVETESS_Y; // Just match the NVIDIA state hackery
-	return;
-#endif
 
 	if ( pCaps->m_nDXSupportLevel < 90 )
 		return;
@@ -539,11 +465,7 @@ void CShaderDeviceMgrDx8::CheckVendorDependentAlphaToCoverage( HardwareCaps_t *p
 
 ConVar mat_hdr_level( "mat_hdr_level", "2", FCVAR_ARCHIVE );
 ConVar mat_slopescaledepthbias_shadowmap( "mat_slopescaledepthbias_shadowmap", "16", FCVAR_CHEAT );
-#ifdef DX_TO_GL_ABSTRACTION
-ConVar mat_depthbias_shadowmap(	"mat_depthbias_shadowmap", "40", FCVAR_CHEAT );
-#else
 ConVar mat_depthbias_shadowmap(	"mat_depthbias_shadowmap", "0.0005", FCVAR_CHEAT  );
-#endif
 
 // For testing Fast Clip
 ConVar mat_fastclip( "mat_fastclip", "0", FCVAR_CHEAT  );
@@ -732,11 +654,7 @@ bool CShaderDeviceMgrDx8::ComputeCapsFromD3D( HardwareCaps_t *pCaps, int nAdapte
 	pCaps->m_bSupportsMagAnisotropicFiltering = (caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC) != 0;
 
 	// OpenGL does not support this--at least not on OSX which is the primary GL target, so just don't use that path on GL at all.
-#if !defined( DX_TO_GL_ABSTRACTION )
 	pCaps->m_bCanStretchRectFromTextures = ( ( caps.DevCaps2 & D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES ) != 0 ) && ( pCaps->m_VendorID != VENDORID_INTEL );
-#else
-	pCaps->m_bCanStretchRectFromTextures = false;
-#endif
 
 	pCaps->m_nMaxAnisotropy = pCaps->m_bSupportsAnisotropicFiltering ? caps.MaxAnisotropy : 1; 
 
@@ -863,12 +781,6 @@ bool CShaderDeviceMgrDx8::ComputeCapsFromD3D( HardwareCaps_t *pCaps, int nAdapte
 	pCaps->m_FakeSRGBWrite = false;
 	pCaps->m_CanDoSRGBReadFromRTs = true;
 	pCaps->m_bSupportsGLMixedSizeTargets = false;
-#ifdef DX_TO_GL_ABSTRACTION
-	// using #if because we're referencing fields in the RHS which don't exist in Windows headers for the caps9 struct
-	pCaps->m_FakeSRGBWrite = caps.FakeSRGBWrite != 0;
-	pCaps->m_CanDoSRGBReadFromRTs = caps.CanDoSRGBReadFromRTs != 0;
-	pCaps->m_bSupportsGLMixedSizeTargets = caps.MixedSizeTargets != 0; 	
-#endif
 	
 	// Query for SRGB support as needed for our DX 9 stuff
 	pCaps->m_SupportsSRGB = ( D3D()->CheckDeviceFormat( nAdapter, DX8_DEVTYPE, D3DFMT_X8R8G8B8, D3DUSAGE_QUERY_SRGBREAD, D3DRTYPE_TEXTURE, D3DFMT_DXT1 ) == S_OK);
@@ -1446,17 +1358,11 @@ bool CShaderDeviceMgrDx8::ValidateMode( int nAdapter, const ShaderDeviceInfo_t &
 //-----------------------------------------------------------------------------
 int CShaderDeviceMgrDx8::GetVidMemBytes( int nAdapter ) const
 {
-#if defined (DX_TO_GL_ABSTRACTION)
-	D3DADAPTER_IDENTIFIER9 devIndentifier;
-	D3D()->GetAdapterIdentifier( nAdapter, D3DENUM_WHQL_LEVEL, &devIndentifier );
-	return devIndentifier.VideoMemory;
-#else
 	// FIXME: This currently ignores the adapter
 	uint64 nBytes = ::GetVidMemBytes();
 	if ( nBytes > INT_MAX )
 		return INT_MAX;
 	return nBytes;
-#endif
 }
 
 
@@ -1991,7 +1897,7 @@ const char *GetD3DErrorText( HRESULT hr )
 {
 	const char *pszMoreInfo = NULL;
 
-#if defined( _WIN32 ) && !defined(DX_TO_GL_ABSTRACTION)
+#if defined( _WIN32 )
 	switch ( hr )
 	{
 	case D3DERR_WRONGTEXTUREFORMAT:
@@ -2815,11 +2721,7 @@ void CShaderDeviceDx8::Present()
 		if ( IsPC() && ( m_IsResizing || ( m_ViewHWnd != (VD3DHWND)m_hWnd ) ) )
 		{
 			RECT destRect;
-			#ifndef DX_TO_GL_ABSTRACTION
 					GetClientRect( ( HWND )m_ViewHWnd, &destRect );
-			#else
-					toglGetClientRect( (VD3DHWND)m_ViewHWnd, &destRect );
-			#endif
 
 			ShaderViewport_t viewport;
 			g_pShaderAPI->GetViewports( &viewport, 1 );
@@ -2889,12 +2791,8 @@ void CShaderDeviceDx8::Present()
 
 	if ( !IsDeactivated() )
 	{
-#ifndef DX_TO_GL_ABSTRACTION
 		if ( ( ShaderUtil()->GetConfig().bMeasureFillRate || ShaderUtil()->GetConfig().bVisualizeFillRate ) )
-		{
 			g_pShaderAPI->ClearBuffers( true, true, true, -1, -1 );
-		}
-#endif
 
 		Dx9Device()->BeginScene();
 	}
@@ -2988,12 +2886,6 @@ void CShaderDeviceDx8::DestroyPixelShader( PixelShaderHandle_t hShader )
 	ShaderManager()->DestroyPixelShader( hShader );
 }
 
-#ifdef DX_TO_GL_ABSTRACTION
-void CShaderDeviceDx8::DoStartupShaderPreloading( void )
-{
-	ShaderManager()->DoStartupShaderPreloading();
-}
-#endif
 
 
 //-----------------------------------------------------------------------------

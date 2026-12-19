@@ -14,7 +14,7 @@
 
 #include "tier0/platform.h"
 
-#if defined( DX10 ) && !defined( DX_TO_GL_ABSTRACTION )
+#ifdef DX10
 
 #include <d3d10.h>
 #include <d3dx10.h>
@@ -51,10 +51,8 @@ public:
 #endif // defined( DX10 ) && !defined( DX_TO_GL_ABSTRACTION )
 
 
-#if !defined( DX_TO_GL_ABSTRACTION )
 #ifdef _DEBUG
 #define D3D_DEBUG_INFO 1
-#endif
 #endif
 
 struct IDirect3DTexture9;

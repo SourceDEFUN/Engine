@@ -130,13 +130,8 @@ private:
 	void Create( IDirect3DDevice9 *pD3D );
 	inline void ReallyUnlock( int unlockBytes )
 	{
-		#if DX_TO_GL_ABSTRACTION
-			// Knowing how much data was actually written is critical for performance under OpenGL.
-			m_pVB->UnlockActualSize( unlockBytes );
-		#else
 			unlockBytes; // Unused here
 			m_pVB->Unlock();
-		#endif
 	}
 
 	enum LOCK_FLAGS
@@ -514,12 +509,7 @@ inline void CVertexBuffer::Unlock( int numVerts )
 	}
 	else
 	{
-		#if DX_TO_GL_ABSTRACTION
-			Assert( numVerts <= (int)m_nLockCount );
-			int unlockBytes = ( m_bDynamic ? nBufferSize : ( m_nLockCount * m_VertexSize ) );
-		#else
 			int unlockBytes = 0;
-		#endif
 
 		ReallyUnlock( unlockBytes );
 	}

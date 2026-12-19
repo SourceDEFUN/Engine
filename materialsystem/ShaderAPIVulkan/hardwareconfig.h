@@ -38,11 +38,7 @@ struct ShaderDeviceInfo_t;
 //-----------------------------------------------------------------------------
 enum
 {
-#if defined( DX_TO_GL_ABSTRACTION )
-	MAXUSERCLIPPLANES = 2,
-#else
 	MAXUSERCLIPPLANES = 6,
-#endif	
 	MAX_NUM_LIGHTS = 4,
 	MAX_OUTPUTS = 3,
 };

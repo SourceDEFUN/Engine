@@ -38,12 +38,6 @@
 
 #define MAX_PIX_ERRORS		3
 
-#if defined( PIX_INSTRUMENTATION ) && defined ( DX_TO_GL_ABSTRACTION ) && defined( _WIN32 )
-typedef int (WINAPI *D3DPERF_BeginEvent_FuncPtr)( D3DCOLOR col, LPCWSTR wszName );
-typedef int (WINAPI *D3DPERF_EndEvent_FuncPtr)( void );
-typedef void (WINAPI *D3DPERF_SetMarker_FuncPtr)( D3DCOLOR col, LPCWSTR wszName );
-typedef void (WINAPI *D3DPERF_SetOptions_FuncPtr)( DWORD dwOptions );
-#endif
 
 //-----------------------------------------------------------------------------
 // The Base implementation of the shader device
@@ -89,13 +83,6 @@ public:
 		return m_pD3D; 
 	}
 
-#if defined( PIX_INSTRUMENTATION ) && defined ( DX_TO_GL_ABSTRACTION ) && defined( _WIN32 )
-	HMODULE m_hD3D9;
-	D3DPERF_BeginEvent_FuncPtr m_pBeginEvent;
-	D3DPERF_EndEvent_FuncPtr m_pEndEvent;
-	D3DPERF_SetMarker_FuncPtr m_pSetMarker;
-	D3DPERF_SetOptions_FuncPtr m_pSetOptions;
-#endif
 
 protected:
 	// Determine capabilities
@@ -279,11 +266,6 @@ protected:
 
 	void ReacquireResourcesInternal( bool bResetState = false, bool bForceReacquire = false, char const *pszForceReason = NULL );
 
-#ifdef DX_TO_GL_ABSTRACTION
-public:
-	virtual void DoStartupShaderPreloading( void );
-protected:
-#endif
 
 	D3DPRESENT_PARAMETERS m_PresentParameters;
 	ImageFormat			m_AdapterFormat;

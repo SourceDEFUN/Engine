@@ -106,9 +106,6 @@ public:
 	virtual void BindVertexShader( VertexShaderHandle_t shader ) = 0;
 	virtual void BindPixelShader( PixelShaderHandle_t shader ) = 0;
 
-#if defined( DX_TO_GL_ABSTRACTION )
-	virtual void DoStartupShaderPreloading() = 0;
-#endif
 };
 
 //-----------------------------------------------------------------------------

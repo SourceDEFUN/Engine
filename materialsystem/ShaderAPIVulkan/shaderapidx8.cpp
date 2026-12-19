@@ -2045,24 +2045,14 @@ void CShaderAPIDx8::ReleaseInternalRenderTargets( )
 	//       Those should be released separately via the texure manager
 	if ( m_pBackBufferSurface )
 	{
-#if POSIX
-		// dxabstract's AddRef/Release have optional args to help track usage
-		int nRetVal = m_pBackBufferSurface->Release( 0, "-B  CShaderAPIDx8::ReleaseInternalRenderTargets public release color buffer");
-#else
 		int nRetVal = m_pBackBufferSurface->Release();
-#endif
 		//Assert( nRetVal == 0 );
 		m_pBackBufferSurface = NULL;
 	}
 
 	if ( m_pZBufferSurface )
 	{
-#if POSIX
-		// dxabstract's AddRef/Release have optional args to help track usage
-		int nRetVal = m_pZBufferSurface->Release( 0, "-B  CShaderAPIDx8::ReleaseInternalRenderTargets public release zbuffer");
-#else
 		int nRetVal = m_pZBufferSurface->Release();
-#endif
 
 		//Assert( nRetVal == 0 );		//FIXME not sure why we're seeing a refcount of 3 here
 		m_pZBufferSurface = NULL;
@@ -2437,10 +2427,8 @@ static FORCEINLINE void SetSamplerState( IDirect3DDevice9 *pDevice, int stage, D
 
 inline void CShaderAPIDx8::SetSamplerState( int stage, D3DSAMPLERSTATETYPE state, DWORD val )
 {
-#ifndef DX_TO_GL_ABSTRACTION
 	if ( IsDeactivated() )
 		return;
-#endif
 
 	::SetSamplerState( Dx9Device(), stage, state, val );
 }
@@ -2458,18 +2446,8 @@ inline void CShaderAPIDx8::SetTextureStageState( int stage, D3DTEXTURESTAGESTATE
 
 inline void CShaderAPIDx8::SetRenderState( D3DRENDERSTATETYPE state, DWORD val, bool bFlushIfChanged )
 {
-#if !defined( DX_TO_GL_ABSTRACTION )
-	{
 		if ( IsDeactivated() )
 			return;
-	}
-#else
-	{
-		Assert( state != D3DRS_NOTSUPPORTED ); //Use SetSupportedRenderState() macro to avoid this at compile time
-		//if ( state == D3DRS_NOTSUPPORTED )
-		//	return;
-	}
-#endif
 
 	Assert( state >= 0 && ( int )state < MAX_NUM_RENDERSTATES );
 	if ( m_DynamicState.m_RenderState[state] != val )
@@ -2478,30 +2456,12 @@ inline void CShaderAPIDx8::SetRenderState( D3DRENDERSTATETYPE state, DWORD val, 
 		{
 			FlushBufferedPrimitives();
 		}
-#ifdef DX_TO_GL_ABSTRACTION
-		Dx9Device()->SetRenderStateInline( state, val );
-#else
 		Dx9Device()->SetRenderState( state, val );
-#endif
 		m_DynamicState.m_RenderState[state] = val;
 	}
 }
 
-#ifdef DX_TO_GL_ABSTRACTION
-	// Purposely always writing the new state (even if it's not changed), in case SetRenderStateConstInline() compiles away to nothing (it sometimes does)
-	#define SetRenderStateConstMacro(t, state, val )						\
-		do																	\
-		{																	\
-			Assert( state >= 0 && ( int )state < MAX_NUM_RENDERSTATES );	\
-			if ( t->m_DynamicState.m_RenderState[state] != (DWORD)val )		\
-			{																\
-				Dx9Device()->SetRenderStateConstInline( state, val );		\
-			}																\
-			t->m_DynamicState.m_RenderState[state] = val;					\
-		} while(0)
-#else
 	#define SetRenderStateConstMacro(t, state, val ) t->SetRenderState( state, val );
-#endif
 
 //-----------------------------------------------------------------------------
 // Commits viewports
@@ -2607,18 +2567,8 @@ inline void CShaderAPIDx8::SetScissorRect( const int nLeft, const int nTop, cons
 
 inline void CShaderAPIDx8::SetRenderStateForce( D3DRENDERSTATETYPE state, DWORD val )
 {
-#if !defined( DX_TO_GL_ABSTRACTION )
-	{
 		if ( IsDeactivated() )
 			return;
-	}
-#else
-	{
-		Assert( state != D3DRS_NOTSUPPORTED ); //Use SetSupportedRenderStateForce() macro to avoid this at compile time
-		//if ( state == D3DRS_NOTSUPPORTED )
-		//	return;
-	}
-#endif
 
 	Dx9Device()->SetRenderState( state, val );
 	m_DynamicState.m_RenderState[state] = val;
@@ -3394,11 +3344,7 @@ void CShaderAPIDx8::ResetRenderState( bool bFullReset )
 
 	// Viewport defaults to the window size
 	RECT windowRect;
-#if !defined( DX_TO_GL_ABSTRACTION )
 	GetClientRect( (HWND)m_hWnd, &windowRect );
-#else
-	toglGetClientRect( (VD3DHWND)m_hWnd, &windowRect );
-#endif
 
 	ShaderViewport_t viewport;
 	viewport.Init( windowRect.left, windowRect.top, 
@@ -3749,11 +3695,7 @@ void CShaderAPIDx8::UpdateFrameSyncQuery( int queryIndex, bool bIssue )
 void CShaderAPIDx8::ForceHardwareSync( void )
 {
 	LOCK_SHADERAPI();
-#ifdef DX_TO_GL_ABSTRACTION
-	if ( true )
-#else
 	if ( !mat_frame_sync_enable.GetInt() )
-#endif
 		return;
 
 	// need to flush the dynamic buffer	and make sure the entire image is there
@@ -4046,20 +3988,6 @@ void CShaderAPIDx8::BeginPIXEvent( unsigned long color, const char* szName )
 		}
 	}
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-	GLMBeginPIXEvent( szName );
-
-#if defined( _WIN32 )
-	// AMD PerfStudio integration: Call into D3D9.DLL's D3DPERF_BeginEvent() (this gets intercepted by PerfStudio even in GL mode).
-	if ( g_pShaderDeviceMgrDx8->m_pBeginEvent )
-	{
-		wchar_t wszName[128];
-		mbstowcs( wszName, szName, 128 );
-
-		g_pShaderDeviceMgrDx8->m_pBeginEvent( 0x2F2F2F2F, wszName );
-	}
-#endif
-#else // PC
 	if ( PIXError() )
 		return;
 
@@ -4073,7 +4001,6 @@ void CShaderAPIDx8::BeginPIXEvent( unsigned long color, const char* szName )
 		IncrementPIXError();
 	}
 #endif
-#endif // #if defined( PIX_INSTRUMENTATION )
 }
 
 void CShaderAPIDx8::EndPIXEvent( void )
@@ -4081,17 +4008,6 @@ void CShaderAPIDx8::EndPIXEvent( void )
 #if ( defined( PIX_INSTRUMENTATION ) || defined( NVPERFHUD ) )
 	//LOCK_SHADERAPI();
 
-#if defined ( DX_TO_GL_ABSTRACTION )
-	GLMEndPIXEvent();
-
-#if defined( _WIN32 )
-	// AMD PerfStudio integration: Call into D3D9.DLL's D3DPERF_EndEvent() (this gets intercepted by PerfStudio even in GL mode).
-	if ( g_pShaderDeviceMgrDx8->m_pEndEvent )
-	{
-		g_pShaderDeviceMgrDx8->m_pEndEvent();
-	}
-#endif
-#else // PC
 	if ( PIXError() )
 		return;
 
@@ -4104,7 +4020,6 @@ void CShaderAPIDx8::EndPIXEvent( void )
 	}
 #endif
 #endif
-#endif // #if defined( PIX_INSTRUMENTATION )
 }
 
 #endif
@@ -4147,20 +4062,11 @@ void CShaderAPIDx8::SetPIXMarker( unsigned long color, const char* szName )
 #if defined( PIX_INSTRUMENTATION )
 	LOCK_SHADERAPI();
 
-#if defined( DX_TO_GL_ABSTRACTION )
-	if ( g_pShaderDeviceMgrDx8->m_pSetMarker )
-	{
-		wchar_t wszName[128];
-		mbstowcs(wszName, szName, 128 );
-		g_pShaderDeviceMgrDx8->m_pSetMarker( 0x2F2F2F2F, wszName );
-	}
-#else // PC
 	if ( PIXError() )
 		return;
 	wchar_t wszName[128];
 	mbstowcs(wszName, szName, 128 );
 	D3DPERF_SetMarker( color, wszName );
-#endif
 
 #endif  // PIX_INSTRUMENTATION
 }
@@ -6263,22 +6169,6 @@ void CShaderAPIDx8::SetTextureState( Sampler_t sampler, ShaderAPITextureHandle_t
 
 	// For now do this the old way on OSX since the dxabstract layer doesn't support SetSamplerStates
 	// ###OSX### punting on OSX for now
-#if DX_TO_GL_ABSTRACTION && !OSX
-	if ( ( samplerState.m_MinFilter != minFilter ) || ( samplerState.m_MagFilter != magFilter ) || ( samplerState.m_MipFilter != mipFilter ) ||
-		( samplerState.m_UTexWrap != uTexWrap ) || ( samplerState.m_VTexWrap != vTexWrap ) || ( samplerState.m_WTexWrap != wTexWrap ) || 
-		( samplerState.m_FinestMipmapLevel != finestMipmapLevel ) || ( samplerState.m_LodBias != lodBias ) )
-	{
-		samplerState.m_UTexWrap = uTexWrap;
-		samplerState.m_VTexWrap = vTexWrap;
-		samplerState.m_WTexWrap = wTexWrap;
-		samplerState.m_MinFilter = minFilter;
-		samplerState.m_MagFilter = magFilter;
-		samplerState.m_MipFilter = mipFilter;
-		samplerState.m_FinestMipmapLevel = finestMipmapLevel;
-		samplerState.m_LodBias = lodBias;
-		Dx9Device()->SetSamplerStates( sampler, uTexWrap, vTexWrap, wTexWrap, minFilter, magFilter, mipFilter, finestMipmapLevel, lodBias );
-	}
-#else
 	SETSAMPLESTATEANDMIRROR( sampler, samplerState, D3DSAMP_ADDRESSU, m_UTexWrap, uTexWrap );
 	SETSAMPLESTATEANDMIRROR( sampler, samplerState, D3DSAMP_ADDRESSV, m_VTexWrap, vTexWrap );
 	SETSAMPLESTATEANDMIRROR( sampler, samplerState, D3DSAMP_ADDRESSW, m_WTexWrap, wTexWrap );
@@ -6288,7 +6178,6 @@ void CShaderAPIDx8::SetTextureState( Sampler_t sampler, ShaderAPITextureHandle_t
 	SETSAMPLESTATEANDMIRROR( sampler, samplerState, D3DSAMP_MAXMIPLEVEL, m_FinestMipmapLevel, finestMipmapLevel );
 	SETSAMPLESTATEANDMIRROR_FLOAT( sampler, samplerState, D3DSAMP_MIPMAPLODBIAS, m_LodBias, lodBias );
 	
-#endif
 }
 
 void CShaderAPIDx8::BindTexture( Sampler_t sampler, ShaderAPITextureHandle_t textureHandle )
@@ -6984,12 +6873,7 @@ IDirect3DSurface* CShaderAPIDx8::GetTextureSurface( ShaderAPITextureHandle_t tex
 	{
 		pSurface = tex.GetRenderTargetSurface( false );
 // Secton: What? Why would you put POSIX check if this if statement would be executed only on Xbox?!?
-#if POSIX
-		// dxabstract's AddRef/Release have optional args to help track usage
-		pSurface->AddRef( 0, "CShaderAPIDx8::GetTextureSurface public addref");
-#else
 		pSurface->AddRef();
-#endif
 
 		return pSurface;
 	}
@@ -7102,12 +6986,7 @@ void CShaderAPIDx8::SetRenderTargetEx( int nRenderTargetID, ShaderAPITextureHand
 		{
 			// This is just to make the code a little simpler...
 			// (simplifies the release logic)
-#if POSIX
-			// dxabstract's AddRef/Release have optional args to help track usage
-			pColorSurface->AddRef( 0, "+C  CShaderAPIDx8::SetRenderTargetEx public addref 1");
-#else
 			pColorSurface->AddRef();
-#endif
 		}
 	}
 	else
@@ -7133,12 +7012,7 @@ void CShaderAPIDx8::SetRenderTargetEx( int nRenderTargetID, ShaderAPITextureHand
 #endif
 		{
 			// simplify the prologue logic
-#if POSIX
-			// dxabstract's AddRef/Release have optional args to help track usage
-			pZSurface->AddRef( 0, "+D  CShaderAPIDx8::SetRenderTargetEx public addref 1");
-#else
 			pZSurface->AddRef();
-#endif
 		}
 	}
 	else if ( depthTextureHandle == SHADER_RENDERTARGET_NONE )
@@ -7158,14 +7032,7 @@ void CShaderAPIDx8::SetRenderTargetEx( int nRenderTargetID, ShaderAPITextureHand
 		{
 			pZSurface = GetDepthTextureSurface( depthTextureHandle );
 			if ( pZSurface )
-			{	
-#if POSIX
-				// dxabstract's AddRef/Release have optional args to help track usage
-				pZSurface->AddRef( 0, "+D CShaderAPIDx8::SetRenderTargetEx public addref 2");
-#else
 				pZSurface->AddRef();
-#endif
-			}
 		}
 		else
 		{	
@@ -7175,12 +7042,7 @@ void CShaderAPIDx8::SetRenderTargetEx( int nRenderTargetID, ShaderAPITextureHand
 		if ( !pZSurface )
 		{
 			// Refcount of color surface was increased above
-#if POSIX
-			// dxabstract's AddRef/Release have optional args to help track usage
-			pColorSurface->Release( 0, "-C  CShaderAPIDx8::SetRenderTargetEx public release 1" );
-#else
 			pColorSurface->Release();
-#endif
 			return;
 		}
 		usingTextureTarget = true;
@@ -7253,27 +7115,17 @@ void CShaderAPIDx8::SetRenderTargetEx( int nRenderTargetID, ShaderAPITextureHand
 	int ref;
 	if ( pZSurface )
 	{
-#if POSIX
-		ref = pZSurface->Release( 0, "-D  CShaderAPIDx8::SetRenderTargetEx public release (z surface)");
-#else
 		ref = pZSurface->Release();
-#endif
 
 		if(assert_on_refzero)
-		{
 			Assert( ref != 0 );
-		}
 	}
 
 #ifdef ENABLE_NULLREF_DEVICE_SUPPORT
 	if( pColorSurface )
 #endif
 	{
-#if POSIX
-		ref = pColorSurface->Release( 0, "-C  CShaderAPIDx8::SetRenderTargetEx public release (color surface)");
-#else
 		ref = pColorSurface->Release();
-#endif
 		if(assert_on_refzero)
 		{
 			Assert( ref != 0 );
@@ -9655,26 +9507,6 @@ static void printmat4x4( char *label, float *m00 )
 	// fetch 4 from row, print as a row
 	// fetch 4 from column, print as a row
 	
-#ifdef DX_TO_GL_ABSTRACTION
-	float	row[4];
-	float	col[4];
-	
-	GLMPRINTF(("-M-    -- %s --", label ));
-	for( int n=0; n<4; n++ )
-	{
-		// extract row and column floats
-		for( int i=0; i<4;i++)
-		{
-			row[i] = m00[(n*4)+i];			
-			col[i] = m00[(i*4)+n];
-		}
-		GLMPRINTF((		"-M-    [ %7.4f %7.4f %7.4f %7.4f ] T=> [ %7.4f %7.4f %7.4f %7.4f ]",
-						row[0],row[1],row[2],row[3],
-						col[0],col[1],col[2],col[3]						
-						));
-	}
-	GLMPRINTF(("-M-"));
-#endif
 }
 
 void CShaderAPIDx8::SetVertexShaderViewProj()
@@ -9834,9 +9666,6 @@ void CShaderAPIDx8::SetVertexShaderStateSkinningMatrices()
 	SetVertexShaderConstant( VERTEX_SHADER_MODEL, m_boneMatrix[0].Base(), matricesLoaded * 3, true );
 
 	// ###OSX### punting on OSX for now		
-#if defined( DX_TO_GL_ABSTRACTION ) && !defined( OSX )
-	Dx9Device()->SetMaxUsedVertexShaderConstantsHint( VERTEX_SHADER_MODEL + ( matricesLoaded * 3 ) );
-#endif
 
 }
 
@@ -9989,13 +9818,7 @@ void CShaderAPIDx8::SetSkinningMatrices()
 	Assert( m_pMaterial );
 
 	if ( m_DynamicState.m_NumBones == 0 )
-	{
-		// ###OSX### punting on OSX for now
-#if defined( DX_TO_GL_ABSTRACTION ) && !defined( OSX)
-		Dx9Device()->SetMaxUsedVertexShaderConstantsHint( VERTEX_SHADER_BONE_TRANSFORM( 0 ) + 3 );
-#endif
 		return;
-	}
 	
 	uint nMaxVertexConstantIndex = 0;
 
@@ -10004,17 +9827,9 @@ void CShaderAPIDx8::SetSkinningMatrices()
 		SetVertexShaderStateSkinningMatrices();
 	}
 	else if ( IsPC() )
-	{
-#if defined( DX_TO_GL_ABSTRACTION ) && !defined( OSX)
-		Assert( 0 );
-#else
 		SetFixedFunctionStateSkinningMatrices();
-#endif
-	}
 	else
-	{
 		Assert( 0 );
-	}
 }
 
 
@@ -10563,11 +10378,7 @@ void CShaderAPIDx8::SetViewports( int nCount, const ShaderViewport_t* pViewports
 		if ( IsPC() && m_IsResizing )
 		{
 			RECT viewRect;
-#if !defined( DX_TO_GL_ABSTRACTION )
 			GetClientRect( ( HWND )m_ViewHWnd, &viewRect );
-#else
-			toglGetClientRect( (VD3DHWND)m_ViewHWnd, &viewRect );
-#endif
 			m_nWindowWidth = viewRect.right - viewRect.left;
 			m_nWindowHeight = viewRect.bottom - viewRect.top;
 			nMaxWidth = min( m_nWindowWidth, nMaxWidth );
@@ -11064,11 +10875,7 @@ IDirect3DSurface* CShaderAPIDx8::GetBackBufferImageHDR( Rect_t *pSrcRect, Rect_t
 				NULL );
 		}
 		pTmpSurface = m_pSmallBackBufferFP16TempSurface;
-#if POSIX
-		pTmpSurface->AddRef( 0, "CShaderAPIDx8::GetBackBufferImageHDR public addref");
-#else
 		pTmpSurface->AddRef();
-#endif
 
 		desc.Width = SMALL_BACK_BUFFER_SURFACE_WIDTH;
 		desc.Height = SMALL_BACK_BUFFER_SURFACE_HEIGHT;
@@ -11164,11 +10971,7 @@ IDirect3DSurface* CShaderAPIDx8::GetBackBufferImage( Rect_t *pSrcRect, Rect_t *p
 		// Don't bother to blit through the full-screen texture if we don't
 		// have to stretch, we're not coming from the backbuffer, and we don't have to do AA resolve
 		pTmpSurface = pRenderTarget;
-#if POSIX
-		pTmpSurface->AddRef( 0, "CShaderAPIDx8::GetBackBufferImage public addref");
-#else
 		pTmpSurface->AddRef();
-#endif
 	}
 	else
 	{
@@ -12023,10 +11826,6 @@ bool CShaderAPIDx8::SupportsMSAAMode( int nMSAAMode )
 
 bool CShaderAPIDx8::SupportsCSAAMode( int nNumSamples, int nQualityLevel )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	// GL_NV_framebuffer_multisample_coverage
-	return false;
-#endif
 
 	// Only nVidia does this kind of AA
 	if ( g_pHardwareConfig->Caps().m_VendorID != VENDORID_NVIDIA )
@@ -12394,9 +12193,6 @@ bool CShaderAPIDx8::ShouldWriteDepthToDestAlpha( void ) const
 void CShaderAPIDx8::AcquireThreadOwnership()
 {
 	SetCurrentThreadAsOwner();
-#if defined( DX_TO_GL_ABSTRACTION )
-	Dx9Device()->AcquireThreadOwnership();
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -12404,9 +12200,6 @@ void CShaderAPIDx8::AcquireThreadOwnership()
 void CShaderAPIDx8::ReleaseThreadOwnership()
 {
 	RemoveThreadOwner();
-#if defined( DX_TO_GL_ABSTRACTION )
-	Dx9Device()->ReleaseThreadOwnership();
-#endif
 }
 
 
@@ -12472,41 +12265,15 @@ bool CShaderAPIDx8::SetRenderTargetInternalXbox( ShaderAPITextureHandle_t hRende
 //-----------------------------------------------------------------------------
 void CShaderAPIDx8::PrintfVA( char *fmt, va_list vargs )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	#if GLMDEBUG
-		GLMPrintfVA( fmt, vargs );
-	#endif
-#else
 	AssertOnce( !"Impl me" );
-#endif
 }
 
 void CShaderAPIDx8::Printf( const char *fmt, ... )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	#if GLMDEBUG
-		va_list	vargs;
-
-		va_start(vargs, fmt);
-
-		GLMPrintfVA( fmt, vargs );
-
-		va_end( vargs );
-	#endif
-#else
 	AssertOnce( !"Impl me" );
-#endif
 }
 
 float CShaderAPIDx8::Knob( char *knobname, float *setvalue )
 {
-#ifdef DX_TO_GL_ABSTRACTION
-	#if GLMDEBUG
-		return GLMKnob( knobname, setvalue );
-	#else
 		return 0.0f;
-	#endif
-#else
-	return 0.0f;
-#endif
 }
