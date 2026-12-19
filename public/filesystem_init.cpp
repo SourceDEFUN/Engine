@@ -330,7 +330,6 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 		Q_strncat( exedir, libDir, exeDirLen, COPY_ALL_CHARACTERS );
 		Q_FixSlashes( exedir );
 	}
-#endif
 
 	return true;
 }
@@ -344,7 +343,6 @@ static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
 	}
 
 	return false;
-#endif
 }
 
 void LaunchVConfig()

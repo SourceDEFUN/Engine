@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 4.0)
 project(engine)
+
+# add_link_options(-Wl,--no-undefined)
+
 add_library(engine SHARED
         socketcreator.cpp
 		clientframe.cpp
@@ -150,8 +153,8 @@ add_library(engine SHARED
 		../public/vallocator.cpp
 		voiceserver_impl.cpp
 		world.cpp
-		../public/XZip.cpp
-		../public/XUnzip.cpp
+		# ../public/XZip.cpp
+		# ../public/XUnzip.cpp
 		zone.cpp
 		cheatcodes.cpp
 		../public/editor_sendcommand.cpp
@@ -166,6 +169,8 @@ add_library(engine SHARED
 		audio/vox.cpp
 		masterserver.cpp
 )
+
+target_compile_options(engine PRIVATE -shared -fPIC)
 
 target_compile_definitions(engine PRIVATE
         __USEA3D
@@ -186,6 +191,7 @@ target_include_directories(engine PRIVATE
 
 find_package(CURL REQUIRED)
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
+find_package(ZLIB REQUIRED)
 target_link_libraries(engine PRIVATE
         tier0
         vgui_controls
@@ -201,10 +207,11 @@ target_link_libraries(engine PRIVATE
         mathlib
         steam_api
         matsys_controls
-        bz2
+        # bz2
         SDL3::SDL3
         jpeg
-        z
+        # ZLIB::ZLIB
+		bit7z
         openal
         CURL::libcurl
 )
@@ -212,6 +219,9 @@ target_link_libraries(engine PRIVATE
 if(BUILD_GL)
 	add_dependencies(engine togl)
 	target_link_libraries(engine PRIVATE togl)
+else()
+	# add_dependencies(engine DXVK)
+	target_link_libraries(engine PRIVATE dxvk_d3d9)
 endif()
 
 if(BUILD_SDL)
@@ -301,7 +311,7 @@ else()
 			replaydemoplayer.cpp
 			Session.cpp
 			sys_mainwind.cpp
-			bugreporter.cpp
+			# bugreporter.cpp
 			download.cpp
 			host_saverestore.cpp
 			lightcache.cpp

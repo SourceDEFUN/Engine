@@ -29,6 +29,11 @@
 #include "recording.h"
 #include "winutils.h"
 
+#ifdef DXVK
+#define RtlZeroMemory(Destination,Length) memset((Destination),0,(Length))
+#define ZeroMemory RtlZeroMemory
+#include <windows_base.h>
+#endif
 
 #ifdef DX_TO_GL_ABSTRACTION
 // Placed here so inlines placed in dxabstract.h can access gGL
@@ -128,11 +133,15 @@ CShaderDeviceMgrDx8::~CShaderDeviceMgrDx8()
 bool CShaderDeviceMgrDx8::Connect( CreateInterfaceFn factory )
 {
 	LOCK_SHADERAPI();
+	
+	#ifdef DXVK
+		setenv( "DXVK_WSI_DRIVER", "SDL3", 0 );
+	#endif
 
 	if ( !BaseClass::Connect( factory ) )
 		return false;
 
-#if defined ( DX_TO_GL_ABSTRACTION )
+#ifdef DX_TO_GL_ABSTRACTION
 	gGL = ToGLConnectLibraries( factory );
 #endif
 

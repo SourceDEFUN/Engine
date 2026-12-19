@@ -622,7 +622,7 @@ int CSaveRestore::IsValidSave( void )
 		}
 			
 		// we can't save if we're dead... unless we're reporting a bug.
-		if ( pl->deadflag != false && !bugreporter->IsVisible() )
+		if ( pl->deadflag != false )
 		{
 			ConMsg ("Can't savegame with a dead player\n");
 			return 0;

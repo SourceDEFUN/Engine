@@ -137,7 +137,11 @@
 	#endif
 
 	#define IsPosix() true
-	#define IsPlatformOpenGL() true
+	#ifdef DXVK
+		#define IsPlatformOpenGL() false
+	#else
+		#define IsPlatformOpenGL() true
+	#endif
 #else
 	#error
 #endif
@@ -755,8 +759,10 @@ typedef void * HINSTANCE;
 #define _wtoi(arg) wcstol(arg, NULL, 10)
 #define _wtoi64(arg) wcstoll(arg, NULL, 10)
 
+#ifndef DXVK
 typedef uintp HMODULE;
 typedef void *HANDLE;
+#endif
 #endif
 
 //-----------------------------------------------------------------------------

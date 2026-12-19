@@ -18,4 +18,8 @@
 	void GlobalMemoryStatus( MEMORYSTATUS *pOut );
 #endif
 
+#ifdef DXVK
+	BOOL GetClientRect( VD3DHWND hWnd, RECT *pRect );
+#endif
+
 #endif // WINUTILS_H

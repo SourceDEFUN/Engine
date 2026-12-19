@@ -33,6 +33,10 @@
 #include "shareddefs.h"
 #include "networkvar.h"
 
+#ifdef DXVK
+#include <windows_base.h>
+#endif
+
 struct levellist_t;
 class IServerNetworkable;
 class IEntityFactory;

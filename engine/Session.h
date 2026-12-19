@@ -14,6 +14,11 @@
 #include "const.h"
 #include "net.h"
 
+#ifdef DXVK
+typedef void* HANDLE;
+// #include <d3d9.h>
+#endif
+
 // valid session states
 enum SESSION_STATE
 {
@@ -156,4 +161,5 @@ private:
 
 };
 
+#undef HANDLE
 #endif // SESSION_H

@@ -6,7 +6,9 @@
 
 #if defined( _WIN32 ) && !defined( DX_TO_GL_ABSTRACTION )
 #include <windows.h>
-#include "../dx9sdk/include/d3d9types.h"
+#include <d3d9types.h>
+#elif defined(DXVK)
+#include "DXVK Specific.h"
 #endif
 #include "bitmap/imageformat.h"
 #include "basetypes.h"

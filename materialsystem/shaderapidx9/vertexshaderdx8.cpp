@@ -61,6 +61,10 @@ typedef int SOCKET;
 #include "Color.h"
 #include "tier0/dbg.h"
 
+#ifdef DXVK
+#include "DXVK Specific.h"
+#endif
+
 #ifdef REMOTE_DYNAMIC_SHADER_COMPILE
 
 # if defined (POSIX)

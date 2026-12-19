@@ -1423,15 +1423,14 @@ TOGL_INTERFACE HRESULT D3DXCompileShader(
 #define D3DUSAGE_TEXTURE_SRGB (0x80000000L)
 
 #else
-
 	//USE_ACTUAL_DX
-	#ifndef WIN32
-	#error sorry man
-	#endif
+	// it's okay
 
+#ifdef _WIN32
 	#include <windows.h>
-	#include "../../dx9sdk/include/d3d9.h"
-	#include "../../dx9sdk/include/d3dx9.h"
+#endif
+	#include <d3d9.h>
+	#include <d3dx9.h>
 	typedef HWND VD3DHWND;
 
 #endif // DX_TO_GL_ABSTRACTION

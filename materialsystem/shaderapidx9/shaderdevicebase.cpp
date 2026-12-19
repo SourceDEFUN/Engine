@@ -21,6 +21,10 @@
 #include "shaderapi_global.h"
 #include "winutils.h"
 
+#ifdef DXVK
+#include <windows.h>
+#endif
+
 //-----------------------------------------------------------------------------
 // Globals
 //-----------------------------------------------------------------------------
@@ -925,12 +929,15 @@ bool CShaderDeviceBase::IsAAEnabled() const
 static VD3DHWND GetTopmostParentWindow( VD3DHWND hWnd )
 {
 	// Find the parent window...
+	// Secton FIXME: FUCK THIS SHHIT!
+	#ifndef DXVK
 	VD3DHWND hParent = GetParent( hWnd );
 	while ( hParent )
 	{
 		hWnd = hParent;
 		hParent = GetParent( hWnd );
 	}
+	#endif
 
 	return hWnd;
 }

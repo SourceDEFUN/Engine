@@ -14,6 +14,10 @@
 
 #include "tier0/platform.h"
 
+#ifdef DXVK
+#include "DXVK Specific.h"
+#endif
+
 #if defined( DX10 ) && !defined( DX_TO_GL_ABSTRACTION )
 
 #include <d3d10.h>

@@ -19,8 +19,16 @@ add_library(ShaderAPIVulkan SHARED
         ../../public/tier0/memoverride.cpp
 )
 
-add_dependencies(ShaderAPIVulkan tier0 tier1 tier2 vstdlib togl bitmap mathlib)
-target_link_libraries(ShaderAPIVulkan PRIVATE tier0 tier1 tier2 vstdlib togl bitmap mathlib)
+add_dependencies(ShaderAPIVulkan tier0 tier1 tier2 vstdlib bitmap mathlib)
+target_link_libraries(ShaderAPIVulkan PRIVATE tier0 tier1 tier2 vstdlib bitmap mathlib)
+
+if(BUILD_GL)
+	add_dependencies(ShaderAPIVulkan togl)
+	target_link_libraries(ShaderAPIVulkan PRIVATE togl)
+else()
+	# add_dependencies(ShaderAPIVulkan DXVK)
+	target_link_libraries(ShaderAPIVulkan PRIVATE dxvk_d3d9)
+endif()
 
 if(NOT WIN32)
     target_sources(ShaderAPIVulkan PRIVATE winutils.cpp)

@@ -57,6 +57,10 @@
 		#include "../../dx9sdk/include/d3d9.h"
 		#include "../../dx9sdk/include/d3dx9.h"
 		typedef HWND VD3DHWND;
+	#elif defined ( DXVK )
+		#include <d3d9.h>
+		// #include <d3dx9.h>
+		typedef HWND VD3DHWND;
 	#endif
 
 	#define	GLMPRINTF(args)	
@@ -65,5 +69,3 @@
 #endif // defined(DX_TO_GL_ABSTRACTION)
 
 #endif // RENDERMECHANISM_H
-
-#endif

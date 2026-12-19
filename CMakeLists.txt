@@ -10,7 +10,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(BUILD_DEDICATED OFF)
 set(BUILD_SDL ON)
 set(BUILD_OPUS ON)
-set(BUILD_GL ON)
+set(BUILD_GL OFF)
+set(BUILD_DXVK ON)
 set(DEBUG_ENGINE OFF) # Enabling this is not recommended, as some things are missing.
 set(DISABLE_WARNS OFF)
 
@@ -106,6 +107,34 @@ endif()
 add_compile_options(-fpermissive)
 include_directories(AFTER ./ public common public/tier0 public/tier1)
 
+if (BUILD_DXVK)
+    include_directories(/usr/include/dxvk)
+    add_compile_definitions(DXVK) # USE_ACTUAL_DX
+#     find_package(Vulkan REQUIRED)
+#     include(ExternalProject)
+#     set(MESON_INSTALL_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+#     set(MESON_INCLUDE_DIR "${MESON_INSTALL_DIR}/include")
+#     set(MESON_LIB_PATH "${BINARY_DIR}/bin/libdxvk.so")
+#     ExternalProject_Add(dxvkMeson
+#         SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dxvk"
+#         # Or use GIT_REPOSITORY / GIT_TAG instead of SOURCE_DIR to fetch remotely
+#         BINARY_DIR "dxvk"
+#         CONFIGURE_COMMAND meson setup <BINARY_DIR> <SOURCE_DIR>
+#             --prefix=${MESON_INSTALL_DIR}
+#             --libdir=lib
+#             -Denable_d3d9
+#             --buildtype=release
+#             --default-library=static
+#         BUILD_COMMAND meson compile -C <BINARY_DIR>
+#         INSTALL_COMMAND meson install -C <BINARY_DIR>
+#         BUILD_BYPRODUCTS "${MESON_LIB_PATH}"
+#     )
+#     add_library(DXVK SHARED IMPORTED GLOBAL)
+
+#     # Ensure the Meson build runs before anything links against DXVK
+#     add_dependencies(DXVK dxvkMeson)
+endif()
+
 # tests
 #check_source_runs(C
 #        "#include <ft2build.h>
@@ -123,6 +152,7 @@ include_directories(AFTER ./ public common public/tier0 public/tier1)
 # default install path for non-game targets
 set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../Build/")
 ## PROJECTS
+include(ExternalProject)
 
 # common
 add_subdirectory(appframework)
@@ -137,7 +167,15 @@ add_subdirectory(bitmap)
 add_subdirectory(choreoobjects)
 add_subdirectory(datacache)
 add_subdirectory(dmxloader)
+
+add_subdirectory(Thirdparty/bit7z ./bin/)
+# ExternalProject_Add(bit7z
+#     SOURCE_DIR "${CMAKE_SOURCE_DIR}/Thirdparty/bit7z"
+#     CMAKE_ARGS 
+#         -DCMAKE_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/bin
+# )
 add_subdirectory(engine)
+
 add_subdirectory(game/server)
 
 add_subdirectory(box3d)

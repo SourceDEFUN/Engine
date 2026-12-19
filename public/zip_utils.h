@@ -15,6 +15,12 @@
 class CUtlBuffer;
 #include "tier0/dbg.h"
 
+#include "zip/XZip.h"
+#include "zip/XUnzip.h"
+// #ifdef DXVK
+// #include <d3d9.h>
+// #endif
+
 abstract_class IZip
 {
 public:

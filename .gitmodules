@@ -4,3 +4,9 @@
 [submodule "box3d"]
 	path = box3d
 	url = https://github.com/erincatto/box3d.git
+[submodule "dxvk"]
+	path = dxvk
+	url = https://github.com/doitsujin/dxvk.git
+[submodule "Thirdparty/bit7z"]
+	path = Thirdparty/bit7z
+	url = https://github.com/rikyoz/bit7z.git

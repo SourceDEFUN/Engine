@@ -147,10 +147,12 @@ typedef int BOOL;
 #endif
 
 typedef int qboolean;
+#ifndef DXVK
 typedef unsigned long ULONG;
 typedef unsigned char BYTE;
 typedef unsigned char byte;
 typedef unsigned short word;
+#endif
 #ifdef _WIN32
 typedef wchar_t ucs2; // under windows wchar_t is ucs2
 #else

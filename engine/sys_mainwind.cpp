@@ -773,9 +773,9 @@ bool CGame::CreateGameWindow( void )
 	}
 
 	if ( IsOpenGL() )
-	{
 		V_strcat( windowName, " - OpenGL", sizeof( windowName ) );
-	}
+	else if ( IsPosix() ) // Secton TODO: This has to do for now, but outside of POSIX environment this won't do!
+		V_strcat( windowName, " - Vulkan", sizeof( windowName ) );
 
 #if PIX_ENABLE || defined( PIX_INSTRUMENTATION )
 	// PIX_ENABLE/PIX_INSTRUMENTATION is a big slowdown (that should never be checked in, but sometimes is by accident), so add this to the Window title too.
@@ -1381,7 +1381,7 @@ void *CGame::GetMainWindow( void )
 
 void *CGame::GetMainDeviceWindow( void )
 {
-#if defined( DX_TO_GL_ABSTRACTION ) && defined( USE_SDL )
+#if (defined( DX_TO_GL_ABSTRACTION ) || defined( DXVK )) && defined( USE_SDL )
 	return (void*)m_pSDLWindow;
 #else
 	return (void*)m_hWindow;

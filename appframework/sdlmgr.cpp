@@ -54,11 +54,7 @@ ConVar sdl_double_click_size( "sdl_double_click_size", "2" );
 ConVar sdl_double_click_time( "sdl_double_click_time", "400" );
 
 #ifdef DX_TO_GL_ABSTRACTION
-extern COpenGLEntryPoints *gGL;
-#endif
-
-#if gGL == nullptr // Secton FIXME: this is really embarassing for me to do.
-	COpenGLEntryPoints *gGL;
+COpenGLEntryPoints *gGL;
 #endif
 
 const int kBogusSwapInterval = INT_MAX;
@@ -620,9 +616,11 @@ void CSDLMgr::Shutdown()
 {
 	SDLAPP_FUNC;
 
+#ifdef DX_TO_GL_ABSTRACTION
 	if (gGL && m_readFBO)
 		gGL->glDeleteFramebuffersEXT(1, &m_readFBO);
 	m_readFBO = 0;
+#endif
 
 	if ( m_Window )
 	{
@@ -726,6 +724,8 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, int width, int height 
 	int flags = SDL_WINDOW_HIDDEN;
 #if defined( DX_TO_GL_ABSTRACTION )
 	flags |= SDL_WINDOW_OPENGL;
+#elif defined (DXVK)
+	flags |= SDL_WINDOW_VULKAN;
 #endif
 	m_Window = SDL_CreateWindow( pTitle, width, height, flags );
 

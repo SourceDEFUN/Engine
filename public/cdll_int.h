@@ -20,6 +20,10 @@
 #include "inputsystem/ButtonCode.h"
 #include "modes.h"
 
+#ifdef DXVK
+#include <d3d9.h>
+#endif
+
 #include "xbox/xboxstubs.h"
 
 //-----------------------------------------------------------------------------

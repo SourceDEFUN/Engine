@@ -14,6 +14,7 @@ add_library(bitmap STATIC
         tgaloader.cpp
         tgawriter.cpp
         bitmap.cpp
+        # "../materialsystem/shaderapidx9/DXVK Specific.cpp"
 )
 if(WIN32)
     target_sources(bitmap PRIVATE float_bm4.cpp)

@@ -807,6 +807,7 @@ void UpdateMaterialSystemConfig( void )
 // Purpose: Sets all the relevant keyvalue data to be uploaded as part of the benchmark data
 // Input  : *dataToUpload - keyvalue set that will be uploaded
 //-----------------------------------------------------------------------------
+// Secton TODO: Remove!
 void GetMaterialSystemConfigForBenchmarkUpload(KeyValues *dataToUpload)
 {
 #if !defined(SWDS)
@@ -816,7 +817,7 @@ void GetMaterialSystemConfigForBenchmarkUpload(KeyValues *dataToUpload)
 
 	dataToUpload->SetInt( "vendorID", driverInfo.m_VendorID );
 	dataToUpload->SetInt( "deviceID", driverInfo.m_DeviceID );
-	dataToUpload->SetInt( "ram", GetRam() );
+	dataToUpload->SetInt( "ram", /*GetRam()*/ 0 );
 
 	const CPUInformation& pi = *GetCPUInformation();
 	double fFrequency = pi.m_Speed / 1000000.0;

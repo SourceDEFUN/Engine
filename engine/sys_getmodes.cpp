@@ -57,6 +57,10 @@ typedef void *HDC;
 #include "cl_steamauth.h"
 #endif
 
+#ifdef DXVK
+#include "DXVK Specific.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1070,11 +1074,13 @@ void CVideoMode_Common::DrawNullBackground( void *hHDC, int w, int h )
 
 #ifndef _WIN32
 
+#ifndef DXVK
 typedef unsigned char BYTE;
 typedef signed long LONG;
 typedef unsigned long ULONG;
 
 typedef char * LPSTR;
+#endif
 
 typedef struct tagBITMAPINFOHEADER{
     DWORD      biSize;
@@ -1121,7 +1127,9 @@ typedef struct _GUID
 } GUID;
 
 #endif
+#ifndef DXVK
 typedef GUID UUID;
+#endif
 
 #endif //WIN32
 //-----------------------------------------------------------------------------

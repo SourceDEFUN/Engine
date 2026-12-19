@@ -19,8 +19,18 @@ add_library(shaderapidx9 SHARED
         ../../public/tier0/memoverride.cpp
 )
 
-add_dependencies(shaderapidx9 tier0 tier1 tier2 vstdlib togl bitmap mathlib)
-target_link_libraries(shaderapidx9 PRIVATE tier0 tier1 tier2 vstdlib togl bitmap mathlib)
+add_dependencies(shaderapidx9 tier0 tier1 tier2 vstdlib bitmap mathlib)
+target_link_libraries(shaderapidx9 PRIVATE tier0 tier1 tier2 vstdlib bitmap mathlib SDL3::SDL3)
+
+if(BUILD_GL)
+	add_dependencies(shaderapidx9 togl)
+	target_link_libraries(shaderapidx9 PRIVATE togl)
+else()
+	# add_dependencies(shaderapidx9 DXVK)
+    target_include_directories(shaderapidx9 PRIVATE /usr/include/wine/windows) # Just for the ddraw.h!
+    target_sources(shaderapidx9 PRIVATE "DXVK Specific.cpp")
+	target_link_libraries(shaderapidx9 PRIVATE dxvk_d3d9)
+endif()
 
 if(NOT WIN32)
     target_sources(shaderapidx9 PRIVATE winutils.cpp)

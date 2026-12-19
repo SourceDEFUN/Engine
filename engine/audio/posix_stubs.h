@@ -61,9 +61,13 @@
 
 typedef wchar_t BCHAR;
 
-typedef uint MMRESULT;
 typedef uint32 *DWORD_PTR;
+#ifdef DXVK
+#include <d3d9.h> // Secton: oh gods
+#else
 typedef char *LPCSTR;
+typedef uint MMRESULT;
+#endif
 typedef uint POINTL;
 
 #define IDLE_PRIORITY_CLASS	1

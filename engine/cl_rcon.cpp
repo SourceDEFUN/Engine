@@ -22,7 +22,7 @@
 #include "proto_oob.h" // PORT_RCON define
 #include "cmd.h"
 #include "tier2/fileutils.h"
-#include "zip/XUnzip.h"
+#include "bit7z/bit7z.hpp"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -591,16 +591,14 @@ void CRConClient::SaveRemoteScreenshot( const void* pBuffer, int nBufLen )
 
 	char pFullPath[MAX_PATH];
 	GetModSubdirectory( pScreenshotPath, pFullPath, sizeof(pFullPath) );
-	HZIP hZip = OpenZip( (void*)pBuffer, nBufLen, ZIP_MEMORY );
-
-	int nIndex;
-	ZIPENTRY zipInfo;
-	FindZipItem( hZip, "screenshot.jpg", true, &nIndex, &zipInfo );
-	if ( nIndex >= 0 )
-	{
-		UnzipItem( hZip, nIndex, pFullPath, 0, ZIP_FILENAME );
-	}
-	CloseZip( hZip );
+	
+	using namespace bit7z;
+	Bit7zLibrary b7zlib{};
+	buffer_t data = {};
+	const uint8_t* bufferData = static_cast<const uint8_t*>(pBuffer);
+	data.insert(data.end(), bufferData, bufferData + nBufLen);
+	BitArchiveReader archive{b7zlib, data, BitFormat::Zip};
+	archive.extractMatchingTo((tstring)pFullPath, "./**/screenshot.jpg");
 }
 
 void CRConClient::SaveRemoteConsoleLog( const void* pBuffer, int nBufLen )
@@ -616,14 +614,12 @@ void CRConClient::SaveRemoteConsoleLog( const void* pBuffer, int nBufLen )
 
 	char pFullPath[MAX_PATH];
 	GetModSubdirectory( pLogPath, pFullPath, sizeof(pFullPath) );
-	HZIP hZip = OpenZip( (void*)pBuffer, nBufLen, ZIP_MEMORY );
-
-	int nIndex;
-	ZIPENTRY zipInfo;
-	FindZipItem( hZip, "console.log", true, &nIndex, &zipInfo );
-	if ( nIndex >= 0 )
-	{
-		UnzipItem( hZip, nIndex, pFullPath, 0, ZIP_FILENAME );
-	}
-	CloseZip( hZip );
+	
+	using namespace bit7z;
+	Bit7zLibrary b7zlib{};
+	buffer_t data = {};
+	const uint8_t* bufferData = static_cast<const uint8_t*>(pBuffer);
+	data.insert(data.end(), bufferData, bufferData + nBufLen);
+	BitArchiveReader archive{b7zlib, data, BitFormat::Zip};
+	archive.extractMatchingTo((tstring)pFullPath, "./**/console.log");
 }

@@ -17,6 +17,10 @@
 #include <stdio.h>
 #include "tier0/platform.h"
 
+#ifdef DXVK
+#include <d3d9.h>
+#endif
+
 #define FILE_ATTRIBUTE_DIRECTORY S_IFDIR
 
 typedef struct 

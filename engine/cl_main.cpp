@@ -2522,7 +2522,8 @@ void CL_SetSteamCrashComment()
 		CL_SetupMapName( modelloader->GetName( host_state.worldmodel ), map, sizeof( map ) );
 	}
 
-	DisplaySystemVersion( osversion, sizeof( osversion ) );
+	// Secton TODO: Remove!
+	// DisplaySystemVersion( osversion, sizeof( osversion ) );
 
 	MaterialAdapterInfo_t info;
 	materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), info );

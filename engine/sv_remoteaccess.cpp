@@ -17,7 +17,7 @@
 #include "PlayerState.h"
 #include "sv_log.h"
 #ifndef SWDS
-#include "zip/XZip.h"
+#include "bit7z/bit7z.hpp"
 #endif
 #include "cl_main.h"
 
@@ -267,13 +267,13 @@ void CServerRemoteAccess::WriteDataRequest( CRConServer *pNetworkListener, ra_li
 					CUtlBuffer buf( 0, 0, CUtlBuffer::TEXT_BUFFER );
 					if ( GetConsoleLogFileData( buf ) )
 					{
-						HZIP hZip = CreateZipZ( 0, 1024 * 1024, ZIP_MEMORY );
-						void *pMem;
-						unsigned long nLen;
-						ZipAdd( hZip, "console.log", buf.Base(), buf.TellMaxPut(), ZIP_MEMORY );
-						ZipGetMemory( hZip, &pMem, &nLen );
-						SendResponseToClient( listener, SERVERDATA_CONSOLE_LOG_RESPONSE, pMem, nLen );
-						CloseZip( hZip );
+						using namespace bit7z;
+						Bit7zLibrary b7zlib{};
+						BitArchiveWriter archive{b7zlib, BitFormat::Zip};
+						archive.addFile("console.log");
+						buffer_t archiveBuffer;
+						archive.compressTo(archiveBuffer);
+						SendResponseToClient( listener, SERVERDATA_CONSOLE_LOG_RESPONSE, archiveBuffer.data(), archiveBuffer.size() );
 					}
 					else
 					{
@@ -311,13 +311,13 @@ void CServerRemoteAccess::UploadScreenshot( const char *pFileName )
 	CUtlBuffer buf( 128 * 1024, 0 );
 	if ( g_pFullFileSystem->ReadFile( pFileName, "MOD", buf ) )
 	{
-		HZIP hZip = CreateZipZ( 0, 1024 * 1024, ZIP_MEMORY );
-		void *pMem;
-		unsigned long nLen;
-		ZipAdd( hZip, "screenshot.jpg", buf.Base(), buf.TellMaxPut(), ZIP_MEMORY );
-		ZipGetMemory( hZip, &pMem, &nLen );
-		SendResponseToClient( m_nScreenshotListener, SERVERDATA_SCREENSHOT_RESPONSE, pMem, nLen );
-		CloseZip( hZip );
+		using namespace bit7z;
+		Bit7zLibrary b7zlib{};
+		BitArchiveWriter archive{b7zlib, BitFormat::Zip};
+		archive.addFile("screenshot.jpg");
+		buffer_t archiveBuffer;
+		archive.compressTo(archiveBuffer);
+		SendResponseToClient( m_nScreenshotListener, SERVERDATA_SCREENSHOT_RESPONSE, archiveBuffer.data(), archiveBuffer.size() );
 	}
 	else
 	{

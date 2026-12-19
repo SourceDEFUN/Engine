@@ -37,6 +37,10 @@
 #include <sys/stat.h>
 #endif
 
+#ifdef DXVK
+#include <d3d9.h>
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 

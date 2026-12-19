@@ -17,6 +17,7 @@
 #include "tier1/strtools.h"
 #include "shaderdevicedx8.h"
 
+#include "DXVK Specific.h"
 
 // Must be last
 #include "tier0/memdbgon.h"
